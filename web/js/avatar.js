@@ -2,7 +2,6 @@ import * as THREE from 'three'
 import {GLTFLoader} from '../vendor/three/loaders/GLTFLoader.js'
 const loader=new GLTFLoader(),HEIGHT=1.7,FPS=30
 const ANIM={idle:'Relax_Loop',talk:'Relax_Talk_Loop',walk:'Walk_Loop',run:'Jog_Fwd_Loop',dance:'Dance_Loop',sit:['Sitting_Enter','Sitting_Idle_Loop'],stand:['Sitting_Exit'],jump:['Jump_Start','Jump_Land'],punch:['Punch_Jab','Punch_Cross'],tpose:'A_TPose',fix:'Fixing_Kneeling',interact:'Interact',pickup:'PickUp_Table',roll:'Roll',spell:['Spell_Simple_Enter','Spell_Simple_Shoot','Spell_Simple_Exit'],crouch:'Crouch_Idle_Loop',hit:'Hit_Chest',swim:'Swim_Idle_Loop',drive:'Driving_Loop',push:'Push_Loop',sword:'Sword_Attack',death:'Death01'}
-const MORPH={open:/^(jawopen|mouthopen|aa|a|vrc\.v_aa|fcl_mth_a|mth_a|viseme_aa|mouth_a|v_aa)$/i,blink:/^(eyeblink|blink|eyesclosed|eyes_closed|fcl_eye_close|eye_close|blink_both|eyeblinkleft|eyeblinkright|blinkleft|blinkright)$/i,smile:/^(mouthsmile|smile|happy|joy|fcl_all_joy|fun|mouthsmileleft|mouthsmileright|fcl_mth_smile)$/i,surprised:/(surprise|fcl_all_surprised|eyewide)/i,sad:/(^sad$|sorrow|fcl_all_sorrow|mouthfrown)/i,wink:/^(wink|winkleft|eyeblinkleft|blink_l|blinkleft|fcl_eye_close_l)$/i}
 const v3=(x,y,z)=>new THREE.Vector3(x,y,z),sm=u=>u<=0?0:u>=1?1:u*u*(3-2*u),osc=(t,f)=>Math.sin(t*f*Math.PI*2)
 const EMOTE={
   wave:{d:2.4,w:t=>[[11,v3(-.8,-.42,.42)],[12,v3(.2*osc(t,2.2)-.22,1,.15)]]},
@@ -57,13 +56,10 @@ export async function loadAvatar(core,src,lib){
     clips.push({name:c.name,nf,loop:c.loop,fr})}
   const byNode=new Map();g.scene.traverse(o=>{const a=g.parser.associations.get(o);a?.nodes!==undefined&&!byNode.has(a.nodes)&&byNode.set(a.nodes,o)})
   const cs=(json.nodes||[]).flatMap((n,i)=>{const c=n.extensions?.VRMC_node_constraint?.constraint,d=byNode.get(i),[kind,v]=c?Object.entries(c)[0]||[]:[],src=v&&byNode.get(v.source);return d&&src?[{kind,d,s:src,w:v.weight??1,axis:v.rollAxis||v.aimAxis,dr:d.quaternion.clone(),sr:src.quaternion.clone()}]:[]}),cons=[];while(cs.length){const i=cs.findIndex(c=>!cs.some(o=>o!==c&&o.d===c.s));cons.push(...cs.splice(Math.max(0,i),1))}
-  const mw=new Map(),ak={},morphs={};(json.nodes||[]).forEach((n,i)=>{const m=json.meshes?.[n.mesh],nt=m?.primitives?.[0]?.targets?.length||0;if(!nt)return;mw.set(i,Float32Array.from({length:nt},(_,t)=>n.weights?.[t]??m.weights?.[t]??0));(m.extras?.targetNames||[]).forEach((x,t)=>{(ak[x]=ak[x]||[]).push([i,t]);for(const[k,re]of Object.entries(MORPH))re.test(x)&&(morphs[k]=morphs[k]||[]).push([i,t])})})
-  return new Avatar({core,g,root,holder,clips,f,restQ,morphs,ak,mw,lib,cons,byNode})
+  return new Avatar({core,g,root,holder,clips,f,restQ,lib,cons,byNode})
 }
-const VIS={PP:{mouthPressLeft:.5,mouthPressRight:.5},FF:{mouthUpperUpLeft:.25,mouthUpperUpRight:.25,mouthShrugLower:.4,jawOpen:.08},TH:{jawOpen:.15,mouthStretchLeft:.1,mouthStretchRight:.1},DD:{jawOpen:.18,mouthStretchLeft:.15,mouthStretchRight:.15},kk:{jawOpen:.22},SS:{jawOpen:.08,mouthStretchLeft:.3,mouthStretchRight:.3,mouthSmileLeft:.15,mouthSmileRight:.15},CH:{jawOpen:.15,mouthFunnel:.55},RR:{jawOpen:.15,mouthPucker:.35},aa:{jawOpen:.62},E:{jawOpen:.35,mouthStretchLeft:.35,mouthStretchRight:.35},I:{jawOpen:.2,mouthSmileLeft:.35,mouthSmileRight:.35,mouthStretchLeft:.25,mouthStretchRight:.25},O:{jawOpen:.4,mouthFunnel:.6},U:{jawOpen:.15,mouthPucker:.8}},VK=[...new Set(Object.values(VIS).flatMap(Object.keys))],G2V={th:'TH',sh:'CH',ch:'CH',ph:'FF',ee:'I',ea:'I',oo:'U',ou:'O',ow:'O',ai:'E',ay:'E',a:'aa',e:'E',i:'I',o:'O',u:'U',y:'I',b:'PP',m:'PP',p:'PP',f:'FF',v:'FF',t:'DD',d:'DD',n:'DD',l:'DD',k:'kk',g:'kk',c:'kk',q:'kk',x:'kk',s:'SS',z:'SS',j:'CH',r:'RR',w:'U'}
-export function visemes(word){const w=word.toLowerCase().replace(/[^a-z]/g,'').replace(/(..)e$/,'$1');return(w.match(/th|sh|ch|ph|ee|ea|oo|ou|ow|ai|ay|[a-z]/g)||[]).map(g=>G2V[g]).filter(Boolean)}
 class Avatar{
-  constructor(o){Object.assign(this,o);this.slot=o.f.slot;this.bones=o.f.bones;this.rest=o.f.rest;this.cur=null;this.queue=[];this.emotes=[];this.face={};this.faceT={};this.talk=0;this.blinkT=2;this.look=null;this.lookW=0;this.live=new Float64Array(264);this.want=new Float64Array(110);this.O=new Float32Array(110);this.ids={};this.names=[];this.track=null;this.trackW=0;this.time=0;this.headP=[0,1.5,0]}
+  constructor(o){Object.assign(this,o);this.slot=o.f.slot;this.bones=o.f.bones;this.rest=o.f.rest;this.cur=null;this.queue=[];this.emotes=[];this.talk=0;this.live=new Float64Array(264);this.want=new Float64Array(110);this.O=new Float32Array(110);this.ids={};this.names=[];this.track=null;this.trackW=0;this.time=0;this.headP=[0,1.5,0]}
   attach(v){this.v=v;const nodeOf=new Map([...this.byNode].map(([i,o])=>[o,i]));v.rig(this.slot.map(bi=>bi<0?-1:nodeOf.get(this.bones[bi])??-1));for(const c of this.clips)this.addClip(c.name,c.fr,c.nf,c.loop);this.relax();this.base(0)}
   addClip(n,fr,nf,loop){const id=this.v.clip(fr,nf,loop);this.ids[n]=id;this.names[id]=n}
   head(){return v3(...this.headP)}
@@ -79,36 +75,24 @@ class Avatar{
   playClip(name,fade=.3){const id=this.ids[name];if(id===undefined||!this.v)return false;this.v.play(id,fade);this.cur=name;return true}
   anim(n){if(n==='spin'){this.spin=1.2;return true}if(n==='idle'||n==='stand'){const was=this.sitting;this.sitting=false;this.queue=[];was&&this.has('Sitting_Exit')?this.playClip('Sitting_Exit'):this.base();return true}const s=ANIM[n];if(!s)return false;const l=[].concat(s).filter(x=>this.has(x));if(!l.length)return false;this.sitting=n==='sit';this.queue=l.slice(1);return this.playClip(l[0])}
   loco(on,run){on?this.playClip(run&&this.has('Jog_Fwd_Loop')?'Jog_Fwd_Loop':'Walk_Loop',.25):(this.cur==='Walk_Loop'||this.cur==='Jog_Fwd_Loop')&&this.base(.3)}
-  emote(n){if(n==='tpose')return this.anim('tpose');const e=EMOTE[n];if(!e)return false;this.emotes=this.emotes.filter(x=>x.n!==n);this.emotes.push({n,e,t:0});return true}
-  setFace(n,v=1,hold=2.5){this.faceT[n]=v;hold&&setTimeout(()=>this.faceT[n]=0,hold*1000)}
-  speaking(on){this.talk=on?1:0;!this.sitting&&(this.cur==='Relax_Loop'||this.cur==='Relax_Talk_Loop')&&this.base(.5)}
-  lookAt(p,w=1){this.look=p;this.lookTarget=w}
+  emote(n){if(n==='tpose')return this.anim('tpose');const e=EMOTE[n];this.v?.emote(n,1);if(!e)return false;this.emotes=this.emotes.filter(x=>x.n!==n);this.emotes.push({n,e,t:0});return true}
+  setFace(n,v=1){return this.v?.emote(n,v)}
+  speaking(on){this.talk=on?1:0;on||this.v?.say('');!this.sitting&&(this.cur==='Relax_Loop'||this.cur==='Relax_Talk_Loop')&&this.base(.5)}
+  lookAt(p,w=1){this.v?.look(p,w)}
+  lipStart(text,rate=1){this.v?.say(text,rate)}
+  lip(text,ci){this.v?.sayAt(text,ci)}
+  get morphs(){const i=this.v?.faceInfo()??0;return{open:i&1,blink:i&2}}
   pose(out,w=1){this.track=out;this.trackTarget=w}
-  setMorph(k,v){for(const[i,t]of this.morphs[k]||[])this.mw.get(i)[t]=v}
-  setA(k,v){for(const[i,t]of this.ak[k]||[])this.mw.get(i)[t]=v}
-  vword(w,t,rate){const s=visemes(w),u=s.map(x=>/^(aa|E|I|O|U)$/.test(x)?1.5:1),d=.065/rate;let at=t;return s.map((x,k)=>{const e={s:x,t:at,e:at+u[k]*d};at=e.e;return e})}
-  lipStart(text,rate=1){let t=this.time+.05;this.vis=[];for(const w of text.split(/\s+/)){const v=this.vword(w,t,rate);this.vis.push(...v);t=(v.length?v[v.length-1].e:t)+(/[,.;:!?]$/.test(w)?.22:.06)/rate}}
-  lip(text,ci,n,rate=1){const w=(text.slice(ci).match(/^\S+/)||[''])[0].slice(0,n||undefined);this.vis=this.vword(w,this.time,rate)}
   livePack(){this.root.updateMatrixWorld(true);this.v.place(this.g.scene.matrixWorld.elements);const L=this.v.live();this.live.set(L.subarray(0,264));this.headP=[L[264],L[265],L[266]];return this.live}
   update(dt){
     this.time+=dt;if(!this.v)return;const fin=this.v.advance(dt);if(fin>=0&&this.names[fin]===this.cur){const n=this.queue.shift();n?this.playClip(n,.2):this.base()}this.spin>0&&(this.spin-=dt,this.holder.rotation.y+=dt*Math.PI*2/1.2,this.spin<=0&&(this.holder.rotation.y=Math.round(this.holder.rotation.y/Math.PI)*Math.PI))
     this.trackW+=((this.track?this.trackTarget:0)-this.trackW)*Math.min(1,dt*7)
     if(this.track&&this.trackW>.01){const O=this.O;O.fill(0);this.slot.forEach((bi,k)=>{bi>=0&&this.track[5*k+4]>.5&&(O.set(this.track.subarray(5*k,5*k+4),5*k),O[5*k+4]=this.trackW)});this.v.apply(O)}
-    this.lookW+=((this.look?this.lookTarget:0)-this.lookW)*Math.min(1,dt*4)
     const W=this.want;W.fill(0);let any=false;const rq=this.root.getWorldQuaternion(new THREE.Quaternion()),L=this.livePack(),wt=new Float64Array(22)
     for(const x of this.emotes){x.t+=dt;const env=sm(x.t/.3)*sm((x.e.d-x.t)/.35);for(const[k,v]of x.e.w(x.t)){if(this.slot[k]<0)continue;any=true;wt[k]=Math.max(wt[k],env);if(Array.isArray(v)){const ax=v3(v[0]==='x'?1:0,v[0]==='y'?1:0,v[0]==='z'?1:0).applyQuaternion(rq),qq=new THREE.Quaternion().setFromAxisAngle(ax,v[1]).multiply(new THREE.Quaternion().fromArray(L,12*k));W.set([qq.x,qq.y,qq.z,qq.w,1],5*k)}else{const d=v.clone().normalize().applyQuaternion(rq);W.set([d.x,d.y,d.z,0,2],5*k)}}}
     this.emotes=this.emotes.filter(x=>x.t<x.e.d)
-    if(this.lookW>.01&&this.look&&this.slot[5]>=0&&!W[5*5+4]){const hq=new THREE.Quaternion().fromArray(L,60),h0=new THREE.Quaternion().fromArray(this.rest,60),fwd=v3(0,0,1).applyQuaternion(hq.clone().multiply(h0.invert())),hp=v3(L[64],L[65],L[66]),to=this.look.clone().sub(hp).normalize(),qf=new THREE.Quaternion().setFromUnitVectors(fwd,to),ang=2*Math.acos(Math.min(1,Math.abs(qf.w))),lim=1.05;ang>lim&&qf.slerp(new THREE.Quaternion(),1-lim/ang);for(const[k,s]of[[4,.4],[5,.7]]){if(this.slot[k]<0||W[5*k+4])continue;const qq=new THREE.Quaternion().slerp(qf,s).multiply(new THREE.Quaternion().fromArray(L,12*k));W.set([qq.x,qq.y,qq.z,qq.w,1],5*k);wt[k]=Math.max(wt[k],this.lookW);any=true}}
     if(any){const out=this.core.solve(this.slot,L,W),O=this.O;O.fill(0);this.slot.forEach((bi,k)=>{bi>=0&&out[5*k+4]>.5&&wt[k]>0&&(O.set(out.subarray(5*k,5*k+4),5*k),O[5*k+4]=wt[k])});this.v.apply(O)}
-    this.blinkT-=dt;const bl=this.blinkT<0?Math.sin(Math.PI*Math.min(1,-this.blinkT/.16)):0;this.blinkT<-.16&&(this.blinkT=2+Math.random()*3.5)
-    const mouth=this.talk?Math.max(0,.35+.35*Math.sin(this.time*17)+.2*Math.sin(this.time*29)):0
-    for(const k of['smile','surprised','sad','wink'])this.face[k]=(this.face[k]||0)+((this.faceT[k]||0)-(this.face[k]||0))*Math.min(1,dt*8),this.setMorph(k,this.face[k])
-    this.setMorph('open',mouth);this.setMorph('blink',Math.max(bl,this.face.wink>.5?0:0))
-    const ak=this.ak;if(ak.jawOpen){const c=this.talk&&this.vis?.findLast(v=>v.t<=this.time),tg=c&&this.time<c.e?VIS[c.s]:{};this.vw=this.vw||{};for(const k of VK){this.vw[k]=(this.vw[k]||0)+((tg[k]||0)-(this.vw[k]||0))*Math.min(1,dt*22);this.setA(k,Math.min(1,(k.startsWith('mouthSmile')?this.face.smile||0:0)+this.vw[k]+(k==='jawOpen'&&!this.vis?.length?mouth:0)))}}
-    if(ak.eyeLookUpLeft){this.sacT=(this.sacT??1)-dt;if(this.sacT<0){this.sacT=.4+Math.random()*2.2;this.sac=[(Math.random()-.5)*.5,(Math.random()-.5)*.32]}const e=this.eye=this.eye||[0,0],s=this.sac||[0,0];e[0]+=(s[0]-e[0])*Math.min(1,dt*35);e[1]+=(s[1]-e[1])*Math.min(1,dt*35);const[y,p]=e;this.setA('eyeLookOutLeft',Math.max(0,y));this.setA('eyeLookInLeft',Math.max(0,-y));this.setA('eyeLookInRight',Math.max(0,y));this.setA('eyeLookOutRight',Math.max(0,-y));for(const sd of['Left','Right']){this.setA('eyeLookUp'+sd,Math.max(0,p));this.setA('eyeLookDown'+sd,Math.max(0,-p))}p<0&&!bl&&this.setMorph('blink',-p*.35)}
-    this.teeth()
   }
-  teeth(){if(!this.tm){this.tm=[];this.g.scene.traverse(o=>o.isMesh&&o.name==='teeth'&&[].concat(o.material).forEach(m=>this.tm.push([m,m.color.clone(),m.roughness])))}if(!this.tm.length)return;const v=this.vw||{},f=this.face||{},o=Math.min(1,3*(v.jawOpen||0)+1.5*((v.mouthUpperUpLeft||0)+(v.mouthUpperUpRight||0)+(v.mouthLowerDownLeft||0)+(v.mouthLowerDownRight||0))+.7*(f.smile||0)+(f.surprised||0)),s=o*o*(3-2*o),b=this.teethB=.4+.6*s;this.teethR=.75-.43*s}
   dispose(){this.root.removeFromParent();this.root.traverse(o=>{o.geometry?.dispose();[].concat(o.material||[]).forEach(m=>{for(const v of Object.values(m))v?.isTexture&&v.dispose();m.dispose()})})}
 }
 export const ANIMS=Object.keys(ANIM).concat(['spin']),EMOTES=Object.keys(EMOTE).concat(['tpose'])

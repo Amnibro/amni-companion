@@ -1,0 +1,963 @@
+=== -5de5161705cba31c
+import os;
+import math;
+import json;
+import gfx;
+import gfx.linalg;
+import gfx.gltf;
+import gfx.motion;
+import gfx.scene3d;
+import spring;
+import mix;
+=== 345a0a377d7941df
+struct FcChan { name byte[>..], group int }
+var fc_chans FcChan[>..];
+=== -42cf2ab0171bb01f
+struct FcAlias { name byte[>..], ch int }
+var fc_aliases FcAlias[>..];
+=== 4dff11ebe420369d
+struct FcVis { name byte[>..], jaw f32, funnel f32, pucker f32, shrug f32, stretch f32, smile f32, press f32, upup f32, lowdn f32, len f32, a_jaw f32, a_round f32, a_lips f32, a_spread f32, ahead f32 }
+var fc_vis FcVis[>..];
+=== -11f66356af35a399
+struct FcGraph { g byte[>..], v1 byte[>..], v2 byte[>..] }
+var fc_graphs FcGraph[>..];
+=== 0877351a2d41f21b
+struct FcEmote { name byte[>..], hold f32, inner f32, down f32, outer f32, squint f32, wide f32, smile f32, frown f32, stretch f32, press f32, jaw f32, pucker f32, sneer f32, upup f32, shrug f32, wink f32, av_yaw f32, av_pitch f32 }
+var fc_emotes FcEmote[>..];
+=== -42f1d3da2e5df2b6
+var fc_built = false;
+var fc_item = -1;
+var fc_asset = -1;
+var fb_node int[>..];
+var fb_k int[>..];
+var fb_ch int[>..];
+var fc_has bool[38];
+var fc_w f32[38];
+var fc_sx f32[38];
+var fc_sv f32[38];
+var fc_st f32[38];
+var fc_ex f32[38];
+var fc_ev f32[38];
+var fc_et f32[38];
+var fc_cal f32[38];
+var fc_time f32 = 0.0;
+var fc_seed = 2463534242;
+var sg_vis int[>..];
+var sg_t0 f32[>..];
+var sg_t1 f32[>..];
+var sg_ci int[>..];
+var sg_word int[>..];
+var fc_text byte[>..];
+var fc_talk f32 = 0.0;
+var fc_speaking = false;
+var fc_word_last = -1;
+var fc_bl_next f32 = 1.5;
+var fc_bl_t f32 = -1.0;
+var fc_bl_amp f32 = 1.0;
+var fc_bl_tc f32 = 0.1;
+var fc_bl_th f32 = 0.03;
+var fc_bl_to f32 = 0.22;
+var fc_bl_last f32 = -10.0;
+var fc_bl_val f32 = 0.0;
+var fc_bl_count = 0;
+var fc_bl_double = false;
+var fc_g = float2 { 0.0, 0.0 };
+var fc_off = float2 { 0.0, 0.0 };
+var fc_from = float2 { 0.0, 0.0 };
+var fc_sac_on = false;
+var fc_sac_t f32 = 0.0;
+var fc_sac_dur f32 = 0.0;
+var fc_sac_end f32 = -1.0;
+var fc_hold_until f32 = 0.5;
+var fc_avert = false;
+var fc_now = false;
+var fc_pend f32 = -1.0;
+var fc_sac_count = 0;
+var fc_last_amp f32 = 0.0;
+var fc_ms = float2 { 0.0, 0.0 };
+var fc_ms_from = float2 { 0.0, 0.0 };
+var fc_ms_to = float2 { 0.0, 0.0 };
+var fc_ms_t f32 = -1.0;
+var fc_ms_dur f32 = 0.02;
+var fc_ms_next f32 = 0.8;
+var fc_ms_count = 0;
+var fc_drift = float2 { 0.0, 0.0 };
+var fc_look_p = float3 { 0.0, 1.5, 2.0 };
+var fc_look_want f32 = 0.0;
+var fc_look_w f32 = 0.0;
+var fc_base = float2 { 0.0, 0.0 };
+var fc_dist f32 = 1.5;
+var fc_av = float2 { 0.0, 0.0 };
+var fc_av_until f32 = -1.0;
+var fc_h = float2 { 0.0, 0.0 };
+var fc_hv = float2 { 0.0, 0.0 };
+var fc_hgoal = float2 { 0.0, 0.0 };
+var fc_hfar f32 = 0.0;
+var fc_neck = -1;
+var fc_head = -1;
+var fc_par = -1;
+var fc_r0_par = linalg::quat_identity();
+var fc_r0_head = linalg::quat_identity();
+var fc_eye_m float3[2];
+var fc_eye_l float3[2];
+var fc_eye_yaw f32[2];
+var fc_eye_pitch f32[2];
+var fc_br_t f32 = 0.0;
+var fc_br f32 = 0.0;
+var fc_brv f32 = 0.0;
+var fc_br_until f32 = -1.0;
+var fc_ex_until f32 = -1.0;
+var fc_teeth_b f32 = 1.0;
+var fc_teeth_r f32 = 0.0;
+=== 0181da54e5396a78
+fn fc_ln(x f32) f32 { log(x) as f32 }
+fn fc_exp(x f32) f32 { exp(x) as f32 }
+fn fc_sin(x f32) f32 { sin(x) as f32 }
+fn fc_cos(x f32) f32 { cos(x) as f32 }
+fn fc_sqrt(x f32) f32 { sqrt(x) as f32 }
+fn fc_atan2(y f32, x f32) f32 { atan2(y, x) as f32 }
+fn fc_len2(a float2) f32 { fc_sqrt(a.x * a.x + a.y * a.y) }
+fn fc_len3(a float3) f32 { fc_sqrt(a.x * a.x + a.y * a.y + a.z * a.z) }
+fn fc_scale3(v float3, k f32) float3 { float3 { v.x * k, v.y * k, v.z * k } }
+fn fc_mj(u f32) f32 { u * u * u * (10.0 - 15.0 * u + 6.0 * u * u) }
+fn fc_rand() f32 {
+	var x = fc_seed;
+	x ^= (x << 13) & 0xFFFFFFFF;
+	x ^= x >> 17;
+	x ^= (x << 5) & 0xFFFFFFFF;
+	fc_seed = x;
+	((fc_seed & 0xFFFFFF) as f32) / 16777216.0
+}
+fn fc_gauss() f32 {
+	(fc_rand() + fc_rand() + fc_rand() + fc_rand() - 2.0) * 1.7320508
+}
+fn fc_gamma2(mean f32) f32 {
+	let p f32 = fc_rand() * fc_rand();
+	-fc_ln(max(p, 0.000001)) * mean * 0.5
+}
+=== 20ea495f7d7ecbbf
+fn face_seed(s int) {
+	fc_seed = (s & 0xFFFFFFFF) | 1;
+}
+=== 078b906c5a36d176
+fn fc_lower(c byte) byte {
+	if c >= 'A' && c <= 'Z' { c + 32 } else { c }
+}
+fn fc_eq_nocase(a const byte[:], b const byte[:]) bool {
+	if a.len != b.len { return false; }
+	for i in a.len {
+		if fc_lower(a[i]) != fc_lower(b[i]) { return false; }
+	}
+	return true;
+}
+fn fc_channel_of(name const byte[:]) int {
+	for i in fc_chans.len {
+		if fc_eq_nocase(fc_chans[i].name, name) { return i; }
+	}
+	for i in fc_aliases.len {
+		if fc_eq_nocase(fc_aliases[i].name, name) { return fc_aliases[i].ch; }
+	}
+	return -1;
+}
+=== -50ccedb38a0ded80
+fn fc_build() {
+	if fc_built { return; }
+	fc_chans = fc_chan_rows();
+	fc_aliases = fc_alias_rows();
+	fc_vis = fc_vis_rows();
+	fc_graphs = fc_graph_rows();
+	fc_emotes = fc_emote_rows();
+	fc_built = true;
+}
+=== 48cb2590d3474b6d
+fn fc_vis_of(name const byte[:]) int {
+	if name == "-" { return -1; }
+	for i in fc_vis.len {
+		if fc_vis[i].name == name { return i; }
+	}
+	return -1;
+}
+=== -7a96757cac8ee9c3
+fn fc_calibrate(node int, k int, ch int) {
+	let p .= gltf::prims[gltf::meshes[gltf::nodes[node].mesh].prims.first];
+	if k >= p.targets { return; }
+	var lo float3 = float3 { 0.0, 0.0, 0.0 };
+	var hi float3 = float3 { 0.0, 0.0, 0.0 };
+	var br float3 = float3 { 0.0, 0.0, 0.0 };
+	var bd float3 = float3 { 0.0, 0.0, 0.0 };
+	var best f32 = 0.0;
+	var any = false;
+	for v in p.vcount {
+		let ri = (p.vfirst + v) * gltf::VERTEX_FLOATS;
+		let di = (p.mfirst + k * p.vcount + v) * gltf::MORPH_FLOATS;
+		let d = float3 { gltf::morphs[di], gltf::morphs[di + 1], gltf::morphs[di + 2] };
+		let m = fc_len3(d);
+		if m > 0.00001 {
+			let r = float3 { gltf::verts[ri], gltf::verts[ri + 1], gltf::verts[ri + 2] };
+			if !any {
+				lo = r;
+				hi = r;
+				any = true;
+			} else {
+				lo = float3 { min(lo.x, r.x), min(lo.y, r.y), min(lo.z, r.z) };
+				hi = float3 { max(hi.x, r.x), max(hi.y, r.y), max(hi.z, r.z) };
+			}
+			if m > best {
+				best = m;
+				br = r;
+				bd = d;
+			}
+		}
+	}
+	if !any { return; }
+	let c = float3 { (lo.x + hi.x) * 0.5, (lo.y + hi.y) * 0.5, (lo.z + hi.z) * 0.5 };
+	let q = float3 { br.x - c.x, br.y - c.y, br.z - c.z };
+	let n = float3 { q.x + bd.x, q.y + bd.y, q.z + bd.z };
+	var a f32 = 0.0;
+	if ch >= 29 && ch <= 32 {
+		a = fc_atan2(n.y, n.z) - fc_atan2(q.y, q.z);
+	} else if ch >= 33 && ch <= 36 {
+		a = fc_atan2(n.x, n.z) - fc_atan2(q.x, q.z);
+	} else {
+		return;
+	}
+	while a > 3.14159265 { a -= 6.2831853; }
+	while a < -3.14159265 { a += 6.2831853; }
+	fc_cal[ch] = a;
+	fc_eye_m[(ch - 29) % 2] = c;
+}
+=== 778e0a63f8853e84
+fn face_open(path const byte[:], a int, it int) int {
+	if !fc_built { fc_build(); }
+	fc_asset = a;
+	fc_item = it;
+	fb_node.clear();
+	fb_k.clear();
+	fb_ch.clear();
+	for c in 38 {
+		fc_has[c] = false;
+		fc_w[c] = 0.0;
+		fc_sx[c] = 0.0;
+		fc_sv[c] = 0.0;
+		fc_st[c] = 0.0;
+		fc_ex[c] = 0.0;
+		fc_ev[c] = 0.0;
+		fc_et[c] = 0.0;
+		fc_cal[c] = 0.0;
+	}
+	fc_eye_m[0] = float3 { 0.03, 1.5, 0.1 };
+	fc_eye_m[1] = float3 { -0.03, 1.5, 0.1 };
+	var data byte[>..] = [];
+	read_file(path, data);
+	if data.len == 0 { return 0; }
+	var o0 = 0;
+	var o1 = data.len;
+	if data.len >= 4 && data[0] == 'g' && data[1] == 'l' && data[2] == 'T' && data[3] == 'F' {
+		var o = 12;
+		o1 = 0;
+		while o + 8 <= data.len {
+			let len = gltf::u32le(data, o) as int;
+			let kind = gltf::u32le(data, o + 4) as int;
+			if kind == 0x4E4F534A {
+				o0 = o + 8;
+				o1 = min(o0 + len, data.len);
+				break;
+			}
+			o += 8 + (len + 3) / 4 * 4;
+		}
+	}
+	if o1 <= o0 { return 0; }
+	var d = json::Doc {};
+	let root, err = json::parse(data[o0..o1], d);
+	if root < 0 { return 0; }
+	let nodes_i = gltf::get(d, root, "nodes");
+	let meshes_i = gltf::get(d, root, "meshes");
+	var nl int[>..] = [];
+	var ml int[>..] = [];
+	gltf::children_of(d, nodes_i, nl);
+	gltf::children_of(d, meshes_i, ml);
+	for n in nl.len {
+		let m = gltf::whole(d, nl[n], "mesh", -1);
+		if m < 0 || m >= ml.len { continue; }
+		let ex = gltf::get(d, ml[m], "extras");
+		let tn = gltf::get(d, ex, "targetNames");
+		var names int[>..] = [];
+		gltf::children_of(d, tn, names);
+		for t in names.len {
+			if t >= 64 { break; }
+			let ch = fc_channel_of(json::text_of(d, names[t]));
+			if ch < 0 { continue; }
+			let gn = gltf::assets[a].nodes.first + n;
+			fb_node.push(gn);
+			fb_k.push(t);
+			fb_ch.push(ch);
+			fc_has[ch] = true;
+			if ch >= 29 && ch <= 36 && fc_cal[ch] == 0.0 { fc_calibrate(gn, t, ch); }
+		}
+	}
+	fc_bl_next = fc_time + 1.0 + fc_rand() * 2.0;
+	return fb_node.len;
+}
+=== 3062b7686281f1c1
+fn face_info() int {
+	var r = 0;
+	if fc_has[11] { r += 1; }
+	if fc_has[0] || fc_has[1] { r += 2; }
+	var eye = false;
+	for c in 29..37 {
+		if fc_has[c] { eye = true; }
+	}
+	if eye { r += 4; }
+	r
+}
+=== 0b81e1a95d40bc64
+fn face_rig() {
+	fc_neck = slot_node[4];
+	fc_head = slot_node[5];
+	if fc_head < 0 { return; }
+	fc_par = if fc_neck >= 0 { gltf::nodes[fc_neck].parent } else { gltf::nodes[fc_head].parent };
+	motion::rest(fc_asset);
+	motion::update(fc_asset, gfx::mat4_identity);
+	fc_r0_par = if fc_par >= 0 { mquat(motion::world[fc_par]) } else { linalg::quat_identity() };
+	fc_r0_head = mquat(motion::world[fc_head]);
+	let inv = linalg::inverse(motion::world[fc_head]);
+	for s in 2 {
+		fc_eye_l[s] = linalg::point(inv, fc_eye_m[s]);
+	}
+}
+=== 6fb93bacd6fb5cf9
+fn fc_word(w const byte[:], out int[>..]&) {
+	var ls byte[>..] = [];
+	for b in w {
+		let c = fc_lower(b);
+		if c >= 'a' && c <= 'z' { ls.push(c); }
+	}
+	if ls.len >= 3 && ls[ls.len - 1] == 'e' { ls.pop(); }
+	var i = 0;
+	while i < ls.len {
+		var used = 0;
+		var v1 = -1;
+		var v2 = -1;
+		if i + 1 < ls.len {
+			for r in fc_graphs.len {
+				if used == 0 && fc_graphs[r].g.len == 2 && fc_graphs[r].g[0] == ls[i] && fc_graphs[r].g[1] == ls[i + 1] {
+					used = 2;
+					v1 = fc_vis_of(fc_graphs[r].v1);
+					v2 = fc_vis_of(fc_graphs[r].v2);
+				}
+			}
+		}
+		if used == 0 {
+			for r in fc_graphs.len {
+				if used == 0 && fc_graphs[r].g.len == 1 && fc_graphs[r].g[0] == ls[i] {
+					used = 1;
+					v1 = fc_vis_of(fc_graphs[r].v1);
+					v2 = fc_vis_of(fc_graphs[r].v2);
+				}
+			}
+		}
+		let c = ls[i];
+		let vowel = c == 'a' || c == 'e' || c == 'i' || c == 'o' || c == 'u' || c == 'y';
+		let doubled = used == 1 && i > 0 && ls[i - 1] == c && !vowel;
+		if used > 0 && !doubled {
+			if v1 >= 0 { out.push(v1); }
+			if v2 >= 0 { out.push(v2); }
+		}
+		i += if used > 0 { used } else { 1 };
+	}
+}
+=== -78adfb5346aae992
+fn face_say(text const byte[:], rate f32) {
+	sg_vis.clear();
+	sg_t0.clear();
+	sg_t1.clear();
+	sg_ci.clear();
+	sg_word.clear();
+	fc_text.clear();
+	if text.len == 0 {
+		fc_speaking = false;
+		return;
+	}
+	fc_text.append(text);
+	let r = max(rate, 0.25);
+	let unit = 0.065 / r;
+	let sil = fc_vis_of("sil");
+	var t = fc_time + 0.05;
+	var wn = 0;
+	var i = 0;
+	var vs int[>..] = [];
+	while i < text.len {
+		if text[i] == 32 || text[i] == 10 {
+			i++;
+			continue;
+		}
+		let ci = i;
+		while i < text.len && text[i] != 32 && text[i] != 10 { i++; }
+		vs.clear();
+		fc_word(text[ci..i], vs);
+		for k in vs.len {
+			let v = vs[k];
+			let e = t + unit * fc_vis[v].len;
+			sg_vis.push(v);
+			sg_t0.push(t);
+			sg_t1.push(e);
+			sg_ci.push(ci);
+			sg_word.push(wn);
+			t = e;
+		}
+		let last = text[i - 1];
+		if last == ',' || last == '.' || last == ';' || last == ':' || last == '!' || last == '?' {
+			let base f32 = if last == '.' || last == '!' || last == '?' { 0.32 } else { 0.22 };
+			let sl = base / r;
+			sg_vis.push(sil);
+			sg_t0.push(t);
+			sg_t1.push(t + sl);
+			sg_ci.push(ci);
+			sg_word.push(wn);
+			t = t + sl;
+		} else {
+			t = t + 0.06 / r;
+		}
+		wn += 1;
+	}
+	fc_speaking = sg_vis.len > 0;
+	if fc_rand() < 0.5 {
+		fc_avert = true;
+		let sgn f32 = if fc_rand() < 0.5 { -1.0 } else { 1.0 };
+		fc_off = float2 { 0.17 * sgn, -0.05 };
+		fc_hold_until = fc_time + 0.5 + fc_rand() * 0.7;
+		fc_now = true;
+	}
+	if fc_rand() < 0.5 {
+		fc_br_t = 0.15;
+		fc_br_until = fc_time + 0.35;
+	}
+}
+=== 487f57bd819af1d5
+fn face_say_at(ci int) {
+	var s = -1;
+	for k in sg_ci.len {
+		if s < 0 && sg_ci[k] >= ci { s = k; }
+	}
+	if s < 0 { return; }
+	let shift = fc_time + 0.02 - sg_t0[s];
+	for k in s..sg_t0.len {
+		sg_t0[k] += shift;
+		sg_t1[k] += shift;
+	}
+	for k in s {
+		if sg_t1[k] > sg_t0[s] { sg_t1[k] = max(sg_t0[k], sg_t0[s]); }
+	}
+}
+=== 214423306c57f111
+fn fc_et_pair(l int, r int, v f32, al f32, ar f32) {
+	fc_et[l] = v * al;
+	fc_et[r] = v * ar;
+}
+fn face_emote(name const byte[:], strength f32) bool {
+	var row = -1;
+	for i in fc_emotes.len {
+		if row < 0 && fc_emotes[i].name == name { row = i; }
+	}
+	if row < 0 { return false; }
+	let e .= fc_emotes[row];
+	let s = clamp(strength, 0.0, 1.0);
+	let al = 1.0 + 0.08 * (fc_rand() * 2.0 - 1.0);
+	let ar = 2.0 - al;
+	for c in 38 { fc_et[c] = 0.0; }
+	fc_et[8] = e.inner * s;
+	fc_et_pair(6, 7, e.down * s, al, ar);
+	fc_et_pair(9, 10, e.outer * s, al, ar);
+	fc_et_pair(2, 3, e.squint * s, al, ar);
+	fc_et_pair(4, 5, e.wide * s, al, ar);
+	fc_et_pair(17, 18, e.smile * s, al, ar);
+	fc_et_pair(19, 20, e.frown * s, al, ar);
+	fc_et_pair(21, 22, e.stretch * s, al, ar);
+	fc_et_pair(23, 24, e.press * s, al, ar);
+	fc_et_pair(15, 16, e.sneer * s, al, ar);
+	fc_et_pair(25, 26, e.upup * s, al, ar);
+	fc_et[11] = e.jaw * s;
+	fc_et[13] = e.pucker * s;
+	fc_et[14] = e.shrug * s;
+	fc_et[0] = e.wink * s;
+	fc_ex_until = fc_time + e.hold;
+	if e.av_yaw != 0.0 || e.av_pitch != 0.0 {
+		fc_av = float2 { e.av_yaw * 0.0174533, e.av_pitch * 0.0174533 };
+		fc_av_until = fc_time + e.hold;
+		fc_hold_until = fc_time;
+		fc_now = true;
+	}
+	return true;
+}
+=== 6e46b428001d01a3
+fn face_look_at(p float3, w f32) {
+	fc_look_p = p;
+	fc_look_want = clamp(w, 0.0, 1.0);
+}
+=== 287dc17f0a751a17
+fn fc_spring(x f32, v f32, g f32, w f32, dt f32) float2 {
+	let y = x - g;
+	let e = fc_exp(-w * dt);
+	let j = (v + w * y) * dt;
+	float2 { g + (y + j) * e, (v - w * j) * e }
+}
+=== 17b660252c5d28b6
+fn fc_speech(t f32) {
+	let lead f32[4] = [0.044, 0.067, 0.036, 0.057];
+	var sum f32[4] = [0.015; 4];
+	var num f32[38] = [0.0; 38];
+	var clo f32 = 0.0;
+	for g in 4 {
+		let tg = t + lead[g];
+		for s in sg_vis.len {
+			if sg_t0[s] - 0.7 < tg && sg_t1[s] + 0.7 > tg {
+				let v .= fc_vis[sg_vis[s]];
+				var tau f32 = 0.0;
+				if tg < sg_t0[s] {
+					tau = sg_t0[s] - tg;
+				} else if tg > sg_t1[s] {
+					tau = tg - sg_t1[s];
+				}
+				var fo f32 = 25.0;
+				if g == 1 {
+					fo = if tg < sg_t0[s] { v.ahead } else { 12.0 };
+				}
+				let al = match g { 0 => v.a_jaw, 1 => v.a_round, 2 => v.a_lips, _ => v.a_spread };
+				let dd = al * fc_exp(-fo * tau);
+				sum[g] += dd;
+				if g == 0 {
+					num[11] += dd * v.jaw;
+					if v.name == "PP" { clo += dd; }
+				} else if g == 1 {
+					num[12] += dd * v.funnel;
+					num[13] += dd * v.pucker;
+				} else if g == 2 {
+					num[14] += dd * v.shrug;
+					num[23] += dd * v.press;
+					num[24] += dd * v.press;
+					num[25] += dd * v.upup;
+					num[26] += dd * v.upup;
+					num[27] += dd * v.lowdn;
+					num[28] += dd * v.lowdn;
+				} else {
+					num[21] += dd * v.stretch;
+					num[22] += dd * v.stretch;
+					num[17] += dd * v.smile;
+					num[18] += dd * v.smile;
+				}
+			}
+		}
+	}
+	fc_st[11] = num[11] / sum[0];
+	fc_st[12] = num[12] / sum[1];
+	fc_st[13] = num[13] / sum[1];
+	for c in [14, 23, 24, 25, 26, 27, 28] {
+		fc_st[c] = num[c] / sum[2];
+	}
+	for c in [17, 18, 21, 22] {
+		fc_st[c] = num[c] / sum[3];
+	}
+	fc_st[37] = clo / sum[0];
+}
+=== -6f392ad42f6cf955
+fn fc_blink_start(amp f32) {
+	if fc_bl_t >= 0.0 { return; }
+	fc_bl_t = 0.0;
+	fc_bl_amp = amp;
+	fc_bl_tc = 0.1 + 0.035 * fc_rand();
+	fc_bl_th = 0.015 + 0.02 * fc_rand();
+	fc_bl_to = fc_bl_tc * (1.7 + 0.6 * fc_rand());
+	fc_bl_last = fc_time;
+	fc_bl_count += 1;
+}
+=== 62a7d6d55be9da69
+fn fc_blink_step(dt f32) {
+	if fc_bl_t >= 0.0 {
+		fc_bl_t += dt;
+		let tc = fc_bl_tc;
+		let th = fc_bl_th;
+		let to = fc_bl_to;
+		if fc_bl_t < tc {
+			fc_bl_val = fc_bl_amp * (1.0 - fc_cos(3.14159265 * fc_bl_t / tc)) / 2.0;
+		} else if fc_bl_t < tc + th {
+			fc_bl_val = fc_bl_amp;
+		} else if fc_bl_t < tc + th + to {
+			let o = (fc_bl_t - tc - th) / to;
+			fc_bl_val = fc_bl_amp * (1.0 - o * o * (3.0 - 2.0 * o));
+		} else {
+			fc_bl_val = 0.0;
+			fc_bl_t = -1.0;
+			if fc_rand() < 0.07 && !fc_bl_double {
+				fc_bl_double = true;
+				fc_bl_next = fc_time + 0.12 + 0.12 * fc_rand();
+			} else {
+				fc_bl_double = false;
+				let rate f32 = if fc_speaking { 17.0 } else { 17.0 - 2.0 * fc_look_w };
+				let m = 60.0 / rate - 0.6;
+				fc_bl_next = fc_time + 0.3 + fc_gamma2(m);
+			}
+		}
+	}
+	if fc_bl_t < 0.0 && fc_time >= fc_bl_next {
+		var postponed = false;
+		if fc_speaking {
+			var s = -1;
+			for k in sg_t0.len {
+				if s < 0 && sg_t0[k] <= fc_time && fc_time < sg_t1[k] { s = k; }
+			}
+			if s >= 0 && s + 1 < sg_word.len && sg_word[s + 1] == sg_word[s] {
+				var e = s;
+				while e + 1 < sg_word.len && sg_word[e + 1] == sg_word[s] { e++; }
+				if sg_t1[e] - fc_time < 0.6 {
+					fc_bl_next = sg_t1[e];
+					postponed = true;
+				}
+			}
+		}
+		if !postponed {
+			if fc_rand() < 0.12 {
+				fc_blink_start(0.55 + 0.3 * fc_rand());
+			} else {
+				fc_blink_start(1.0);
+			}
+		}
+	}
+	if fc_speaking {
+		let sil = fc_vis_of("sil");
+		for s in sg_vis.len {
+			if sg_vis[s] == sil && fc_time - dt < sg_t0[s] && sg_t0[s] <= fc_time && fc_bl_t < 0.0 && fc_time - fc_bl_last > 1.0 {
+				if fc_rand() < 0.45 { fc_blink_start(1.0); }
+			}
+		}
+	}
+}
+=== 18a076233d659a48
+fn fc_saccade(amp_rad f32) {
+	let amp_deg = amp_rad * 57.29578;
+	fc_from = fc_g;
+	fc_sac_on = true;
+	fc_sac_t = 0.0;
+	fc_sac_dur = (2.2 * amp_deg + 21.0) / 1000.0;
+	fc_pend = -1.0;
+	fc_now = false;
+	fc_sac_count += 1;
+	fc_last_amp = amp_deg;
+	if amp_deg >= 20.0 && fc_time - fc_bl_last > 0.6 && fc_rand() < 0.65 {
+		fc_blink_start(1.0);
+	}
+}
+=== 7ffab919d3f2f3d2
+fn fc_face_point() float2 {
+	let e = fc_atan2(0.032, fc_dist);
+	let m = fc_atan2(0.065, fc_dist);
+	let k = min(3, (fc_rand() * 4.0) as int);
+	if k == 0 {
+		float2 { -e, 0.4 * e }
+	} else if k == 1 {
+		float2 { e, 0.4 * e }
+	} else if k == 2 {
+		float2 { 0.0, -m }
+	} else {
+		float2 { 0.0, 0.0 }
+	}
+}
+fn fc_pick() {
+	fc_now = true;
+	var hold f32 = 0.0;
+	if fc_look_w > 0.5 {
+		if fc_avert {
+			fc_avert = false;
+			fc_off = fc_face_point();
+			hold = 0.4 + 0.8 * fc_rand();
+		} else {
+			let pa f32 = if fc_speaking { 0.3 } else { 0.12 };
+			if fc_rand() < pa {
+				let amp f32 = 0.14 + 0.17 * fc_rand();
+				let sgn f32 = if fc_rand() < 0.5 { -1.0 } else { 1.0 };
+				fc_off = float2 { amp * sgn, amp * (0.3 * fc_rand() - 0.4) };
+				hold = 0.6 + fc_rand();
+				fc_avert = true;
+			} else {
+				fc_off = fc_face_point();
+				hold = 0.25 + fc_gamma2(0.45);
+			}
+		}
+	} else {
+		let amp f32 = min(0.35, -0.1 * fc_ln(max(fc_rand(), 0.0001)));
+		let a f32 = 6.2831853 * fc_rand();
+		fc_off = float2 { amp * fc_cos(a), 0.6 * amp * fc_sin(a) };
+		hold = 0.5 + fc_gamma2(1.2);
+	}
+	if fc_time < fc_av_until {
+		fc_off = fc_av;
+		fc_hold_until = fc_av_until;
+	} else {
+		fc_hold_until = fc_time + hold;
+	}
+}
+=== -1b6ef31963107c92
+fn fc_gaze_step(dt f32) {
+	if fc_time >= fc_hold_until && !fc_sac_on { fc_pick(); }
+	let goal = float2 { fc_base.x * fc_look_w + fc_off.x, fc_base.y * fc_look_w + fc_off.y };
+	let err = float2 { goal.x - fc_g.x, goal.y - fc_g.y };
+	let en = fc_len2(err);
+	if fc_sac_on {
+		fc_sac_t += dt;
+		let u = clamp(fc_sac_t / fc_sac_dur, 0.0, 1.0);
+		let p = fc_mj(u);
+		fc_g = float2 { fc_from.x + (goal.x - fc_from.x) * p, fc_from.y + (goal.y - fc_from.y) * p };
+		if u >= 1.0 {
+			fc_sac_on = false;
+			fc_g = goal;
+			fc_sac_end = fc_time;
+			fc_hold_until = max(fc_hold_until, fc_time + 0.15);
+		}
+	} else if en > 0.035 {
+		if fc_now {
+			fc_saccade(en);
+		} else {
+			if fc_pend < 0.0 { fc_pend = fc_time + 0.12 + 0.1 * fc_rand(); }
+			if fc_time >= fc_pend { fc_saccade(en); }
+		}
+	} else {
+		if en > 0.0052 && fc_now {
+			fc_saccade(en);
+		} else {
+			let k = min(1.0, dt * 12.0);
+			var sx = err.x * k;
+			var sy = err.y * k;
+			let sl = fc_sqrt(sx * sx + sy * sy);
+			let lim = 0.6 * dt;
+			if sl > lim {
+				sx = sx * lim / sl;
+				sy = sy * lim / sl;
+			}
+			fc_g = float2 { fc_g.x + sx, fc_g.y + sy };
+			fc_now = false;
+		}
+	}
+	if !fc_sac_on && fc_ms_t < 0.0 && fc_time >= fc_ms_next && fc_time > fc_sac_end + 0.15 {
+		let amp f32 = 0.0035 + 0.007 * fc_rand();
+		let a f32 = 6.2831853 * fc_rand();
+		fc_ms_from = fc_ms;
+		var to = float2 { -fc_drift.x * 0.8 + amp * fc_cos(a), -fc_drift.y * 0.8 + 0.6 * amp * fc_sin(a) };
+		var dx = to.x - fc_ms.x;
+		var dy = to.y - fc_ms.y;
+		let dl = fc_sqrt(dx * dx + dy * dy);
+		if dl > 0.0157 {
+			let kk = 0.0157 / dl;
+			dx = dx * kk;
+			dy = dy * kk;
+			to = float2 { fc_ms.x + dx, fc_ms.y + dy };
+		}
+		fc_ms_to = to;
+		let ml = fc_sqrt(dx * dx + dy * dy);
+		fc_ms_dur = (2.2 * ml * 57.29578 + 21.0) / 1000.0;
+		fc_ms_t = 0.0;
+		fc_ms_count += 1;
+		fc_ms_next = fc_time + 0.12 - 0.6 * fc_ln(max(fc_rand(), 0.0001));
+	}
+	if fc_ms_t >= 0.0 {
+		fc_ms_t += dt;
+		let u = clamp(fc_ms_t / fc_ms_dur, 0.0, 1.0);
+		let p = fc_mj(u);
+		fc_ms = float2 { fc_ms_from.x + (fc_ms_to.x - fc_ms_from.x) * p, fc_ms_from.y + (fc_ms_to.y - fc_ms_from.y) * p };
+		if u >= 1.0 { fc_ms_t = -1.0; }
+	}
+	let dk = fc_sqrt(dt);
+	let gx = fc_gauss();
+	let gy = fc_gauss();
+	fc_drift = float2 { fc_drift.x - fc_drift.x * (dt / 0.8) + gx * (0.0027 * dk), fc_drift.y - fc_drift.y * (dt / 0.8) + gy * (0.0027 * dk) };
+	let ga = if fc_sac_on { goal } else { fc_g };
+	if fc_sac_on && fc_last_amp >= 8.0 && fc_len2(float2 { ga.x - fc_hgoal.x, ga.y - fc_hgoal.y }) > 0.14 {
+		fc_hgoal = float2 { 0.75 * ga.x, 0.6 * ga.y };
+	}
+	if abs(ga.x - fc_hgoal.x) > 0.26 { fc_hgoal = float2 { 0.75 * ga.x, fc_hgoal.y }; }
+	if abs(ga.y - fc_hgoal.y) > 0.21 { fc_hgoal = float2 { fc_hgoal.x, 0.6 * ga.y }; }
+	if fc_len2(float2 { ga.x - fc_hgoal.x, ga.y - fc_hgoal.y }) > 0.14 {
+		fc_hfar += dt;
+	} else {
+		fc_hfar = 0.0;
+	}
+	if fc_hfar > 1.5 {
+		fc_hgoal = float2 { 0.75 * ga.x, 0.6 * ga.y };
+		fc_hfar = 0.0;
+	}
+	fc_hgoal = float2 { clamp(fc_hgoal.x, -1.0, 1.0), clamp(fc_hgoal.y, -0.5, 0.45) };
+	let hx = fc_spring(fc_h.x, fc_hv.x, fc_hgoal.x, 9.0, dt);
+	let hy = fc_spring(fc_h.y, fc_hv.y, fc_hgoal.y, 9.0, dt);
+	fc_h = float2 { hx.x, hy.x };
+	fc_hv = float2 { hx.y, hy.y };
+}
+=== -1bead15760c36299
+fn fc_eye_w(a f32, cal f32) f32 {
+	if cal * a > 0.0 { clamp01(a / cal) } else { 0.0 }
+}
+fn fc_eyes() {
+	let gz = float2 { fc_g.x + fc_ms.x + fc_drift.x, fc_g.y + fc_ms.y + fc_drift.y };
+	let dir = float3 { fc_sin(gz.x) * fc_cos(gz.y), fc_sin(gz.y), fc_cos(gz.x) * fc_cos(gz.y) };
+	if fc_head < 0 {
+		for s in 2 {
+			fc_eye_yaw[s] = gz.x;
+			fc_eye_pitch[s] = gz.y;
+		}
+	} else {
+		s3d::pose(fc_item);
+		let ident = linalg::quat_identity();
+		let bq = if fc_par >= 0 { linalg::qmul(mquat(motion::world[fc_par]), qconj(fc_r0_par)) } else { ident };
+		let el = linalg::point(motion::world[fc_head], fc_eye_l[0]);
+		let er = linalg::point(motion::world[fc_head], fc_eye_l[1]);
+		let em = float3 { (el.x + er.x) * 0.5, (el.y + er.y) * 0.5, (el.z + er.z) * 0.5 };
+		let d = linalg::qrotate(qconj(bq), fc_look_p - em);
+		if fc_look_w > 0.5 {
+			fc_base = float2 { clamp(fc_atan2(d.x, d.z), -1.4, 1.4), clamp(fc_atan2(d.y, fc_sqrt(d.x * d.x + d.z * d.z)), -0.8, 0.8) };
+			fc_dist = clamp(fc_len3(d), 0.3, 5.0);
+		} else {
+			fc_dist = 1.5;
+		}
+		let rq = linalg::qmul(linalg::qaxis(float3 { 0.0, 1.0, 0.0 }, fc_h.x), linalg::qaxis(float3 { 1.0, 0.0, 0.0 }, -fc_h.y));
+		let aq = linalg::qmul(linalg::qmul(bq, rq), qconj(bq));
+		let an = linalg::qslerp(ident, aq, 0.4);
+		let ah = linalg::qslerp(ident, aq, 0.6);
+		if fc_neck >= 0 {
+			let pq = mquat(motion::world[gltf::nodes[fc_neck].parent]);
+			cur_q[4] = linalg::qnorm(linalg::qmul(linalg::qmul(linalg::qmul(qconj(pq), an), pq), cur_q[4]));
+		}
+		let hq = mquat(motion::world[gltf::nodes[fc_head].parent]);
+		let hadd = if fc_neck >= 0 { ah } else { aq };
+		cur_q[5] = linalg::qnorm(linalg::qmul(linalg::qmul(linalg::qmul(qconj(hq), hadd), hq), cur_q[5]));
+		push();
+		let ph = pos(motion::world[fc_head]);
+		let pn = if fc_neck >= 0 { pos(motion::world[fc_neck]) } else { ph };
+		let ph2 = if fc_neck >= 0 { pn + linalg::qrotate(an, ph - pn) } else { ph };
+		let hf = linalg::qmul(linalg::qmul(aq, mquat(motion::world[fc_head])), qconj(fc_r0_head));
+		let fp = em + fc_scale3(linalg::qrotate(bq, dir), fc_dist);
+		for s in 2 {
+			let e0 = linalg::point(motion::world[fc_head], fc_eye_l[s]);
+			let e2 = ph2 + linalg::qrotate(aq, e0 - ph);
+			let e = linalg::qrotate(qconj(hf), linalg::unit3(fp - e2));
+			fc_eye_yaw[s] = fc_atan2(e.x, e.z);
+			fc_eye_pitch[s] = fc_atan2(e.y, fc_sqrt(e.x * e.x + e.z * e.z));
+		}
+	}
+	for s in 2 {
+		let ci = 33 + s;
+		let co = 35 + s;
+		let cu = 29 + s;
+		let cd = 31 + s;
+		fc_w[ci] = fc_eye_w(fc_eye_yaw[s], fc_cal[ci]);
+		fc_w[co] = fc_eye_w(fc_eye_yaw[s], fc_cal[co]);
+		fc_w[cu] = fc_eye_w(fc_eye_pitch[s], fc_cal[cu]);
+		fc_w[cd] = fc_eye_w(fc_eye_pitch[s], fc_cal[cd]);
+	}
+}
+=== -7dae35c55c908b54
+fn face_advance(dt0 f32) {
+	if fc_item < 0 { return; }
+	let dt = clamp(dt0, 0.0, 0.1);
+	fc_time += dt;
+	fc_look_w += (fc_look_want - fc_look_w) * min(1.0, dt * 4.0);
+	if fc_speaking {
+		if sg_t1.len == 0 || fc_time > sg_t1[sg_t1.len - 1] + 0.3 { fc_speaking = false; }
+	}
+	let spk f32 = if fc_speaking { 1.0 } else { 0.0 };
+	fc_talk += (spk - fc_talk) * min(1.0, dt * 5.0);
+	if fc_speaking {
+		var s = -1;
+		for k in sg_t0.len {
+			if s < 0 && sg_t0[k] <= fc_time && fc_time < sg_t1[k] { s = k; }
+		}
+		if s >= 0 && sg_word[s] != fc_word_last {
+			fc_word_last = sg_word[s];
+			var e = s;
+			while e + 1 < sg_word.len && sg_word[e + 1] == sg_word[s] { e++; }
+			let sil = fc_vis_of("sil");
+			let pr f32 = if s > 0 && sg_vis[s - 1] == sil { 0.6 } else { 0.2 };
+			if fc_rand() < pr {
+				fc_br_t = 0.08 + 0.12 * fc_rand();
+				fc_br_until = sg_t1[e];
+			}
+			var p int = fc_text.len;
+			if e + 1 < sg_ci.len { p = sg_ci[e + 1]; }
+			while p > 0 && (fc_text[p - 1] == 32 || fc_text[p - 1] == 10) { p--; }
+			if p > 0 {
+				let lastb = fc_text[p - 1];
+				if lastb == '?' || lastb == '!' {
+					fc_br_t = max(fc_br_t, 0.35);
+					fc_br_until = max(fc_br_until, sg_t1[e]);
+				}
+			}
+		}
+	}
+	if fc_time > fc_br_until { fc_br_t = 0.0; }
+	let bs = fc_spring(fc_br, fc_brv, fc_br_t, 12.0, dt);
+	fc_br = bs.x;
+	fc_brv = bs.y;
+	if fc_time > fc_ex_until {
+		for c in 38 { fc_et[c] = 0.0; }
+	}
+	fc_speech(fc_time);
+	for c in 11..29 {
+		let om f32 = match c { 11 => 45.0, 12, 13 => 30.0, 14, 23..29 => 55.0, _ => 35.0 };
+		let r = fc_spring(fc_sx[c], fc_sv[c], fc_st[c], om, dt);
+		fc_sx[c] = r.x;
+		fc_sv[c] = r.y;
+	}
+	let rc = fc_spring(fc_sx[37], fc_sv[37], fc_st[37], 45.0, dt);
+	fc_sx[37] = rc.x;
+	fc_sv[37] = rc.y;
+	for c in 29 {
+		let r = fc_spring(fc_ex[c], fc_ev[c], fc_et[c], 7.0, dt);
+		fc_ex[c] = r.x;
+		fc_ev[c] = r.y;
+	}
+	fc_blink_step(dt);
+	fc_gaze_step(dt);
+	fc_eyes();
+	let tk = fc_talk;
+	let cl = clamp01(fc_sx[37]);
+	let rnd = clamp01(fc_sx[12] + fc_sx[13]);
+	let pe = (fc_eye_pitch[0] + fc_eye_pitch[1]) / 2.0;
+	let fol = 0.9 * max(0.0, -pe) / 0.96;
+	for c in 29 {
+		let cf = c as f32;
+		let mic = 0.025 * fc_sin(fc_time * 0.81 + cf) * fc_sin(fc_time * 1.97 + 2.0 * cf);
+		var w f32 = 0.0;
+		if c == 12 {
+			w = fc_sx[12] * (1.0 - cl) + fc_ex[12] * (1.0 - 0.6 * tk) * (1.0 - cl);
+		} else if c == 13 {
+			w = fc_sx[13] + fc_ex[13] * (1.0 - 0.6 * tk) * (1.0 - cl) + 0.6 * fc_sx[12] * cl;
+		} else if (c >= 11 && c <= 14) || (c >= 23 && c <= 28) {
+			w = fc_sx[c] + fc_ex[c] * (1.0 - 0.6 * tk) * (1.0 - cl);
+		} else if c == 17 || c == 18 {
+			w = fc_sx[c] + fc_ex[c] * (1.0 - 0.25 * tk) * (1.0 - 0.7 * rnd) + mic;
+		} else if c >= 19 && c <= 22 {
+			w = fc_sx[c] + fc_ex[c] * (1.0 - 0.25 * tk);
+		} else if c >= 6 && c <= 10 {
+			w = fc_ex[c] + mic;
+			if c == 8 {
+				w += fc_br;
+			} else if c == 9 || c == 10 {
+				w += 0.8 * fc_br;
+			}
+		} else if c == 2 || c == 3 || c == 15 || c == 16 {
+			w = fc_ex[c];
+		} else if c == 0 || c == 1 {
+			w = fc_bl_val + (1.0 - fc_bl_val) * max(fc_ex[c], fol);
+		} else if c == 4 || c == 5 {
+			w = fc_ex[c] + min(0.35, max(0.0, pe) / 0.7) * (1.0 - fc_bl_val);
+		}
+		fc_w[c] = clamp01(w);
+	}
+	let o = min(1.0, 3.0 * fc_w[11] + 1.5 * (fc_w[25] + fc_w[26] + fc_w[27] + fc_w[28]) + 0.35 * (fc_w[17] + fc_w[18]));
+	let sm = o * o * (3.0 - 2.0 * o);
+	fc_teeth_b = 0.4 + 0.6 * sm;
+	fc_teeth_r = 0.75 - 0.43 * sm;
+	for i in fb_node.len {
+		s3d::set_weight(fc_item, fb_node[i], fb_k[i], fc_w[fb_ch[i]]);
+	}
+}
+=== 0dbe31242cc8867b
+fn face_w(c int) f32 {
+	if c >= 0 && c <= 37 { fc_w[c] } else { 0.0 }
+}

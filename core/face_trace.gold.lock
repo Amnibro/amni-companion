@@ -1,0 +1,573 @@
+=== -4da89e69ea1b9c6e
+import os;
+import math;
+import gfx;
+import gfx.linalg;
+import gfx.gltf;
+import gfx.motion;
+import gfx.scene3d;
+import spring;
+import mix;
+import face;
+=== 48b9187c4cb5686e
+fn ft_slot(asset int, name const byte[:]) i32 {
+	let n = gltf::find_node(asset, name);
+	if n < 0 { return -1; }
+	(n - gltf::assets[asset].nodes.first) as i32
+}
+fn ft_load(path const byte[:]) int {
+	let asset = gltf::load(path);
+	if asset < 0 {
+		print("load failed: ", gltf::error());
+		return -1;
+	}
+	let item = s3d::add(asset);
+	s3d::place(item, gfx::mat4_identity);
+	var slots i32[22] = [-1; 22];
+	slots[0] = ft_slot(asset, "pelvis");
+	slots[1] = ft_slot(asset, "spine_01");
+	slots[2] = ft_slot(asset, "spine_02");
+	slots[3] = ft_slot(asset, "spine_03");
+	slots[4] = ft_slot(asset, "neck_01");
+	slots[5] = ft_slot(asset, "head");
+	mix_open(asset, item, slots[..]);
+	face_open(path, asset, item);
+	face_rig();
+	face_seed(7);
+	item
+}
+=== -2a0df3567500f861
+fn ft_eye() float3 {
+	let s = fc_eye_m[0] + fc_eye_m[1];
+	float3 { s.x * 0.5, s.y * 0.5, s.z * 0.5 }
+}
+fn ft_target(deg f32) float3 {
+	let d real = deg;
+	let r = d * PI / 180.0;
+	ft_eye() + float3 { (1.5 * sin(r)) as f32, 0.0, (1.5 * cos(r)) as f32 }
+}
+=== -7888209eff0cda4d
+fn ft_step(dt f32) {
+	mix_advance(dt);
+	face_advance(dt);
+}
+=== 09b95643229f9593
+fn ft_text() byte[>..] {
+	var s byte[>..] = [];
+	s.append("Hi Anthony! Maybe we could bubble up some pumpkin soup. Would you move over to the window, please? Five very fine violins, oh wow, so cool. People bump big boxes, mostly by mistake.");
+	s
+}
+=== 725e645d0b34cb7f
+fn ft_group(c int) int {
+	if c == 0 || c == 1 { return 0; }
+	if c >= 29 && c <= 36 { return 2; }
+	1
+}
+=== -6385398d2de67c0d
+fn main() {
+	let a = args();
+	var path const byte[:] = "../web/models/holo.glb";
+	if a.len > 1 { path = a[1]; }
+	if !part1(path) { return; }
+	part2(path);
+	part3();
+	part4();
+	gates();
+}
+=== 4925ae862eff2f30
+struct Bt { n int = 0, nd int = 0, last int = 0, active bool = false, closed bool = false, start real = 0.0, amp real = 0.0, tclose real = 0.0, prev_end real = -100.0, lclose real = 0.0, lopen real = 0.0, lamp real = 0.0 }
+fn bt_new() Bt {
+	let c int = fc_bl_count;
+	Bt { last: c, .. }
+}
+fn bt_update(b Bt&, t real) bool, bool {
+	var started = false;
+	var finished = false;
+	let c int = fc_bl_count;
+	if c > b.last {
+		b.last = c;
+		b.n += 1;
+		if t - b.prev_end < 0.5 { b.nd += 1; }
+		b.active = true;
+		b.closed = false;
+		b.start = t;
+		b.amp = fc_bl_amp;
+		started = true;
+	} else if c < b.last {
+		b.last = c;
+	}
+	if b.active {
+		let v real = fc_bl_val;
+		if !b.closed {
+			if v >= 0.95 * b.amp {
+				b.closed = true;
+				b.tclose = t;
+			}
+		} else if v < 0.05 * b.amp {
+			b.active = false;
+			b.prev_end = t;
+			b.lclose = b.tclose - b.start;
+			b.lopen = t - b.tclose;
+			b.lamp = b.amp;
+			finished = true;
+		}
+	}
+	return started, finished;
+}
+fn f3(v real) byte[>..] {
+	var s byte[>..] = [];
+	format_flt(s, v, 3);
+	s
+}
+fn verbose() bool {
+	let a = args();
+	a.len > 2
+}
+var range_fail = 0;
+var idle_blinks = 0;
+var sp_blinks = 0;
+var al_n = 0;
+var blink_close real[>..] = [];
+var blink_ratio real[>..] = [];
+var sac_t0 real[>..] = [];
+var sac_dur real[>..] = [];
+var sac_amp real[>..] = [];
+var sac_gap real[>..] = [];
+var sac_hd real[>..] = [];
+var sac_h0 real[>..] = [];
+var sac_rest bool[>..] = [];
+var sac_av bool[>..] = [];
+var rd_w real[>..] = [];
+var rd_t real[>..] = [];
+var g_cmin real = 0.0;
+var g_cmax real = 0.0;
+var g_rmin real = 0.0;
+var g_rmax real = 0.0;
+var g_rate real = 0.0;
+var g_aligned real = 0.0;
+var g_sp_time real = 0.0;
+var g_sac_n real = 0.0;
+var g_dmin real = 0.0;
+var g_dmax real = 0.0;
+var g_slope real = 0.0;
+var g_icpt real = 0.0;
+var g_r real = 0.0;
+var min_hold real = 1000.0;
+var g_micro_rate real = 0.0;
+var head_jump real = 0.0;
+var g_head_small real = 0.0;
+var pbm_total = 0;
+var pbm_closed = 0;
+var rd_ok = 0;
+var rd_n = 0;
+var rd_min real = 1000000.0;
+var micro_n = 0;
+var p1_t real = 0.0;
+var p1_bt Bt = Bt { .. };
+var sc_have = false;
+var sc_in = false;
+var sc_px real = 0.0;
+var sc_py real = 0.0;
+var sc_t0 real = 0.0;
+var sc_x0 real = 0.0;
+var sc_y0 real = 0.0;
+var sc_h0 real = 0.0;
+var sc_gap real = 0.0;
+var sc_last_end real = -100.0;
+var sc_rest = false;
+var sc_av = false;
+var sc_pend = 0;
+var lp_open = false;
+var lp_start real = 0.0;
+var lp_jaw real = 1000000.0;
+var lp_press real = 0.0;
+var lp_lips real = 0.0;
+var lp_fun real = 0.0;
+fn seg_is(s int, n const byte[:]) bool {
+	fc_vis[sg_vis[s]].name == n
+}
+fn vowel_or_sil(s int) bool {
+	seg_is(s, "aa") || seg_is(s, "E") || seg_is(s, "I") || seg_is(s, "O") || seg_is(s, "U") || seg_is(s, "sil")
+}
+fn bl_aligned(ftm real) bool {
+	for s in sg_t0.len {
+		if seg_is(s, "sil") {
+			let a real = sg_t0[s];
+			if abs(a - ftm) <= 0.15 { return true; }
+		} else if s + 1 >= sg_t0.len || sg_word[s + 1] != sg_word[s] {
+			let b real = sg_t1[s];
+			if abs(b - ftm) <= 0.15 { return true; }
+		}
+	}
+	false
+}
+fn lp_flush() {
+	if !lp_open { return; }
+	lp_open = false;
+	pbm_total += 1;
+	if lp_jaw <= 0.06 && lp_press >= 0.25 && lp_lips <= 0.1 && lp_fun <= 0.15 { pbm_closed += 1; }
+	if verbose() { print("pbm ", f3(lp_start), " ", f3(lp_jaw), " ", f3(lp_press), " ", f3(lp_lips), " ", f3(lp_fun)); }
+}
+fn lp_step(ftm real) {
+	var cur = -1;
+	for s in sg_t0.len {
+		if ftm >= sg_t0[s] && ftm < sg_t1[s] && seg_is(s, "PP") {
+			cur = s;
+			break;
+		}
+	}
+	if lp_open && (cur < 0 || sg_t0[cur] != lp_start) { lp_flush(); }
+	if cur >= 0 {
+		if !lp_open {
+			lp_open = true;
+			lp_start = sg_t0[cur];
+			lp_jaw = 1000000.0;
+		}
+		let jw real = face_w(11);
+		if jw < lp_jaw {
+			let p1 real = face_w(23);
+			let p2 real = face_w(24);
+			let l1 real = face_w(25);
+			let l2 real = face_w(26);
+			let l3 real = face_w(27);
+			let l4 real = face_w(28);
+			let fu real = face_w(12);
+			lp_jaw = jw;
+			lp_press = min(p1, p2);
+			lp_lips = max(max(l1, l2), max(l3, l4));
+			lp_fun = fu;
+		}
+	}
+}
+fn rd_clear() {
+	rd_w.clear();
+	rd_t.clear();
+}
+fn rd_judge() {
+	if sg_t0.len < 2 { return; }
+	for s in 1..sg_t0.len {
+		if (seg_is(s, "O") || seg_is(s, "U")) && !vowel_or_sil(s - 1) {
+			let t0 real = sg_t0[s];
+			let t1 real = sg_t1[s];
+			var pk = -1.0;
+			var idx = -1;
+			for i in rd_t.len {
+				if rd_t[i] >= t0 && rd_t[i] <= t1 && rd_w[i] > pk { pk = rd_w[i]; }
+				if rd_t[i] <= t0 { idx = i; }
+			}
+			if pk >= 0.0 {
+				rd_n += 1;
+				var lead = 0.0;
+				if idx >= 0 && rd_w[idx] >= 0.5 * pk {
+					var j = idx;
+					while j > 0 && rd_w[j - 1] >= 0.5 * pk { j -= 1; }
+					lead = t0 - rd_t[j];
+				}
+				if lead >= 0.04 { rd_ok += 1; }
+				if lead < rd_min { rd_min = lead; }
+			}
+		}
+	}
+}
+fn p1_rec(dt f32, speech bool) {
+	let dtr real = dt;
+	let ftm real = fc_time;
+	for c in 37 {
+		let w real = face_w(c);
+		if !(w >= 0.0 && w <= 1.0) { range_fail += 1; }
+	}
+	let st, fi = bt_update(p1_bt, p1_t);
+	if st {
+		if speech {
+			sp_blinks += 1;
+			if bl_aligned(ftm) { al_n += 1; }
+		} else {
+			idle_blinks += 1;
+		}
+	}
+	if fi && p1_bt.lamp >= 0.95 {
+		blink_close.push(p1_bt.lclose * 1000.0);
+		let rr = if p1_bt.lclose > 0.0 { p1_bt.lopen / p1_bt.lclose } else { 1000000.0 };
+		blink_ratio.push(rr);
+	}
+	let g = fc_g + fc_ms;
+	let gx real = g.x * 57.29578;
+	let gy real = g.y * 57.29578;
+	if sc_have {
+		let dx = gx - sc_px;
+		let dy = gy - sc_py;
+		let sp = sqrt(dx * dx + dy * dy) / dtr;
+		if !sc_in {
+			if sp > 20.0 {
+				sc_in = true;
+				sc_t0 = p1_t - dtr;
+				sc_x0 = sc_px;
+				sc_y0 = sc_py;
+				let hv real = fc_hv.x;
+				sc_rest = abs(hv) * 57.29578 < 5.0;
+				sc_av = fc_avert;
+				let hh real = fc_h.x;
+				sc_h0 = hh;
+				sc_gap = sc_t0 - sc_last_end;
+			}
+		} else if sp <= 20.0 {
+			sc_in = false;
+			let te = p1_t - dtr;
+			let ex = sc_px - sc_x0;
+			let ey = sc_py - sc_y0;
+			let amp = sqrt(ex * ex + ey * ey);
+			if amp >= 1.0 {
+				sac_t0.push(sc_t0);
+				sac_dur.push((te - sc_t0) * 1000.0);
+				sac_amp.push(amp);
+				sac_gap.push(sc_gap);
+				sac_hd.push(-1.0);
+				sac_h0.push(sc_h0);
+				sac_rest.push(sc_rest);
+				sac_av.push(sc_av);
+				sc_last_end = te;
+			} else {
+				micro_n += 1;
+			}
+		}
+	}
+	sc_px = gx;
+	sc_py = gy;
+	sc_have = true;
+	while sc_pend < sac_t0.len && p1_t >= sac_t0[sc_pend] + 0.6 {
+		let hc real = fc_h.x;
+		sac_hd[sc_pend] = abs(hc - sac_h0[sc_pend]) * 57.29578;
+		sc_pend += 1;
+	}
+	if speech {
+		lp_step(ftm);
+		let w12 real = face_w(12);
+		let w13 real = face_w(13);
+		rd_w.push(w12 + w13);
+		rd_t.push(ftm);
+	}
+}
+fn p1_stats() {
+	if blink_close.len > 0 {
+		g_cmin = blink_close[0];
+		g_cmax = blink_close[0];
+		for v in blink_close {
+			if v < g_cmin { g_cmin = v; }
+			if v > g_cmax { g_cmax = v; }
+		}
+	}
+	if blink_ratio.len > 0 {
+		g_rmin = blink_ratio[0];
+		g_rmax = blink_ratio[0];
+		for v in blink_ratio {
+			if v < g_rmin { g_rmin = v; }
+			if v > g_rmax { g_rmax = v; }
+		}
+	}
+	if g_sp_time > 0.0 {
+		let nb real = sp_blinks;
+		g_rate = nb / g_sp_time * 60.0;
+	}
+	if sp_blinks > 0 {
+		let na real = al_n;
+		let nb real = sp_blinks;
+		g_aligned = na / nb;
+	}
+	let n = sac_t0.len;
+	g_sac_n = n;
+	var sx = 0.0;
+	var sy = 0.0;
+	var sxx = 0.0;
+	var syy = 0.0;
+	var sxy = 0.0;
+	for i in n {
+		let x = sac_amp[i];
+		let y = sac_dur[i];
+		sx += x;
+		sy += y;
+		sxx += x * x;
+		syy += y * y;
+		sxy += x * y;
+		if i == 0 || y < g_dmin { g_dmin = y; }
+		if i == 0 || y > g_dmax { g_dmax = y; }
+		if sac_gap[i] < min_hold { min_hold = sac_gap[i]; }
+		if verbose() && x < 10.0 && sac_hd[i] > 2.0 { print("small ", f3(sac_t0[i]), " ", f3(x), " ", f3(sac_hd[i])); }
+		if x < 10.0 && sac_rest[i] && !sac_av[i] && sac_hd[i] >= 0.0 {
+			let iso = i + 1 >= n || sac_t0[i + 1] - sac_t0[i] >= 0.6;
+			if iso && sac_hd[i] > g_head_small { g_head_small = sac_hd[i]; }
+		}
+	}
+	let nn = g_sac_n;
+	let den = nn * sxx - sx * sx;
+	if nn >= 2.0 && den > 0.0 {
+		g_slope = (nn * sxy - sx * sy) / den;
+		g_icpt = (sy - g_slope * sx) / nn;
+		let dy = nn * syy - sy * sy;
+		if dy > 0.0 { g_r = (nn * sxy - sx * sy) / sqrt(den * dy); }
+	}
+}
+fn part1(path const byte[:]) bool {
+	let item = ft_load(path);
+	if item < 0 { return false; }
+	print("bindings ", fb_node.len);
+	print("eye cal ", f3(fc_cal[29] * 57.29578), " ", f3(fc_cal[31] * 57.29578), " ", f3(fc_cal[33] * 57.29578), " ", f3(fc_cal[35] * 57.29578));
+	face_look_at(ft_target(0.0), 1);
+	p1_bt = bt_new();
+	let dt f32 = 0.001;
+	for i in 60000 {
+		if i == 20000 { face_look_at(ft_target(35.0), 1); }
+		if i == 40000 { face_look_at(ft_target(0.0), 1); }
+		ft_step(dt);
+		p1_t += 0.001;
+		p1_rec(dt, false);
+		if i == 20600 { head_jump = fc_h.x * 57.29578; }
+	}
+	let msc real = fc_ms_count;
+	g_micro_rate = msc / 60.0;
+	sc_pend = sac_t0.len;
+	rd_clear();
+	face_say(ft_text(), 1);
+	for i in 20000 {
+		if !fc_speaking {
+			lp_flush();
+			rd_judge();
+			rd_clear();
+			face_say(ft_text(), 1);
+		}
+		ft_step(dt);
+		p1_t += 0.001;
+		if fc_speaking { g_sp_time += 0.001; }
+		p1_rec(dt, true);
+	}
+	lp_flush();
+	rd_judge();
+	sc_pend = sac_t0.len;
+	p1_stats();
+	print("idle blinks ", idle_blinks, " per minute ", idle_blinks);
+	print("speech blinks ", sp_blinks, " ", f3(g_sp_time), " ", f3(g_rate));
+	print("aligned ", f3(g_aligned));
+	print("blink close ms ", f3(g_cmin), " ", f3(g_cmax));
+	print("blink open/close ", f3(g_rmin), " ", f3(g_rmax));
+	print("doubles ", p1_bt.nd);
+	print("saccades ", sac_t0.len);
+	print("saccade ms ", f3(g_dmin), " ", f3(g_dmax));
+	print("main sequence a b r ", f3(g_slope), " ", f3(g_icpt), " ", f3(g_r));
+	print("min hold ms ", f3(min_hold * 1000.0));
+	print("micro ", micro_n, " ", f3(g_micro_rate));
+	print("head after 35 deg jump ", f3(head_jump));
+	print("head on small shifts max deg ", f3(g_head_small));
+	print("lips closed ", pbm_closed, " ", pbm_total);
+	let rm = if rd_n > 0 { rd_min * 1000.0 } else { 0.0 };
+	print("rounding ", rd_ok, " ", rd_n, " ", f3(rm));
+	print("range failures ", range_fail);
+	true
+}
+=== 533409a82db53025
+var p2_jm real[3] = [0.0; 3];
+var p2_jc int[3] = [0; 3];
+var p2_jt real[3] = [0.0; 3];
+var p2_prev real[37] = [0.0; 37];
+var p2_have = false;
+fn p2_rec(t real) {
+	for c in 37 {
+		let w real = face_w(c);
+		if p2_have {
+			let d = abs(w - p2_prev[c]);
+			let g = ft_group(c);
+			if d > p2_jm[g] {
+				p2_jm[g] = d;
+				p2_jc[g] = c;
+				p2_jt[g] = t;
+			}
+		}
+		p2_prev[c] = w;
+	}
+	p2_have = true;
+}
+fn part2(path const byte[:]) {
+	let item = ft_load(path);
+	if item < 0 { return; }
+	face_seed(11);
+	face_look_at(ft_target(0.0), 1);
+	let dt = (1.0 / 30.0) as f32;
+	var k = 0;
+	for i in 1800 {
+		if i == 600 { face_look_at(ft_target(35.0), 1); }
+		if i == 1200 { face_look_at(ft_target(0.0), 1); }
+		ft_step(dt);
+		k += 1;
+		let t real = k;
+		p2_rec(t / 30.0);
+	}
+	face_say(ft_text(), 1);
+	for i in 600 {
+		if !fc_speaking { face_say(ft_text(), 1); }
+		ft_step(dt);
+		k += 1;
+		let t real = k;
+		p2_rec(t / 30.0);
+	}
+	print("jumps blink lips/face look ", f3(p2_jm[0]), " ", f3(p2_jm[1]), " ", f3(p2_jm[2]), " ", p2_jc[0], " ", p2_jc[1], " ", p2_jc[2]);
+	if verbose() {
+		print("jump times ", f3(p2_jt[0]), " ", f3(p2_jt[1]), " ", f3(p2_jt[2]));
+	}
+}
+=== 01276f754bbc35d6
+var g_adv real = 0.0;
+fn part3() {
+	let txt = ft_text();
+	face_say(txt, 1);
+	let dt = (1.0 / 60.0) as f32;
+	let t0 real = clock();
+	for i in 10000 { face_advance(dt); }
+	let t1 real = clock();
+	g_adv = (t1 - t0) * 1000000.0 / 10000.0;
+	print("advance us ", f3(g_adv));
+}
+=== -63e3d39363654a84
+var g_ld_nd int = 0;
+var g_ld_frac real = 0.0;
+fn part4() {
+	face_look_at(ft_target(0.0), 1);
+	let dt = (1.0 / 120.0) as f32;
+	var waited = 0;
+	while fc_speaking && waited < 1000000 {
+		ft_step(dt);
+		waited += 1;
+	}
+	var b4 = bt_new();
+	var t = 0.0;
+	for i in 72000 {
+		ft_step(dt);
+		t += 1.0 / 120.0;
+		let st, fi = bt_update(b4, t);
+	}
+	let nb real = b4.n;
+	let nd real = b4.nd;
+	g_ld_nd = b4.nd;
+	if b4.n > 0 { g_ld_frac = nd / nb; }
+	print("long idle blinks per minute ", f3(nb / 10.0));
+	print("long doubles ", b4.nd, " ", f3(g_ld_frac));
+}
+=== -17fd783f8ba139b9
+fn gate(name const byte[:], ok bool) {
+	if ok {
+		print("gate ", name, " pass");
+	} else {
+		print("gate ", name, " FAIL");
+	}
+}
+fn gates() {
+	gate("blinks", idle_blinks >= 13 && idle_blinks <= 21);
+	gate("blink_shape", blink_close.len > 0 && g_cmin >= 80.0 && g_cmax <= 150.0 && g_rmin >= 1.5 && g_rmax <= 3.0);
+	gate("speech_blinks", g_rate >= 15.0 && g_rate <= 30.0 && g_aligned >= 0.6);
+	gate("saccades", g_sac_n > 2.0 && g_dmin >= 15.0 && g_dmax <= 220.0 && g_slope >= 1.7 && g_slope <= 2.7 && g_icpt >= 15.0 && g_icpt <= 30.0 && g_r >= 0.9 && min_hold * 1000.0 >= 150.0);
+	gate("micro", g_micro_rate >= 0.5 && g_micro_rate <= 2.5);
+	gate("head", head_jump >= 10.5 && g_head_small < 2.0);
+	gate("lips", pbm_total > 0 && pbm_closed == pbm_total);
+	gate("rounding", rd_ok == rd_n);
+	gate("range", range_fail == 0);
+	gate("jumps", p2_jm[0] <= 0.6 && p2_jm[1] <= 0.2 && p2_jm[2] <= 0.85);
+	gate("cost", g_adv < 200.0);
+	gate("doubles", g_ld_nd >= 1 && g_ld_frac <= 0.15);
+}
