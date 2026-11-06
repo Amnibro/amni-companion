@@ -1,0 +1,92 @@
+=== -6367717ecc4d0ad2
+import os;
+import math;
+import gfx;
+import gfx.linalg;
+import gfx.gltf;
+import gfx.motion;
+import gfx.scene3d;
+import spring;
+import mix;
+import face;
+=== 112e280f67a17bf9
+fn fp_slot(asset int, name const byte[:]) i32 {
+	let n = gltf::find_node(asset, name);
+	if n < 0 { return -1; }
+	(n - gltf::assets[asset].nodes.first) as i32
+}
+=== -7323b745beef1bbb
+fn fp_step(dt f32) {
+	mix_advance(dt);
+	face_advance(dt);
+}
+=== 4cff54a5c7d1ca98
+fn fp_shot(out gfx::Texture, path const byte[:]) {
+	for i in 3 { s3d::render(out); }
+	gfx::save_png(out, path);
+	print("saved ", path);
+}
+=== 7a24d0a5902f2c59
+fn main() {
+	let a = args();
+	if !gfx::open_headless(768, 1024) {
+		print("gpu: skipped (no device: ", gfx::error(), ")");
+		return;
+	}
+	let asset = gltf::load(a[1]);
+	if asset < 0 {
+		print("load failed: ", gltf::error());
+		return;
+	}
+	let item = s3d::add(asset);
+	s3d::place(item, gfx::mat4_identity);
+	var slots i32[22] = [-1; 22];
+	slots[0] = fp_slot(asset, "pelvis");
+	slots[1] = fp_slot(asset, "spine_01");
+	slots[2] = fp_slot(asset, "spine_02");
+	slots[3] = fp_slot(asset, "spine_03");
+	slots[4] = fp_slot(asset, "neck_01");
+	slots[5] = fp_slot(asset, "head");
+	mix_open(asset, item, slots[..]);
+	face_open(a[1], asset, item);
+	face_rig();
+	face_seed(3);
+	let em = (fc_eye_m[0] + fc_eye_m[1]) * 0.5;
+	let eye = em + float3 { 0.0, -0.03, 0.5 };
+	let target = em + float3 { 0.0, -0.035, 0.0 };
+	face_look_at(eye, 1.0);
+	s3d::view = s3d::Camera { eye: eye, target: target, up: float3 { 0.0, 1.0, 0.0 }, fov_y: 0.42, near: 0.02, far: 60.0 };
+	s3d::sun = s3d::Sun { to_sun: linalg::unit3(float3 { 2.3, 3.0, 1.3 }), rgb: float3 { 3.1, 3.1, 3.1 }, shadows: true, shadow_far: 10.0, map_size: 2048 };
+	s3d::add_light(float3 { -11.9, 14.3, -16.7 }, float3 { 371.0, 241.0, 936.0 }, 1000.0);
+	s3d::add_light(float3 { -17.3, 8.65, 15.85 }, float3 { 124.0, 136.0, 169.0 }, 1000.0);
+	s3d::add_light(float3 { 0.0, 9.0, 23.0 }, float3 { 600.0, 600.0, 600.0 }, 1000.0);
+	s3d::sky = s3d::Sky { zenith: float3 { 0.0308, 0.0366, 0.0967 }, horizon: float3 { 0.0154, 0.0182, 0.0436 }, ground: float3 { 0.0082, 0.0096, 0.0185 }, ambient: 2.5, draw: true };
+	s3d::look.exposure = 1.12;
+	s3d::look.curve = 1;
+	s3d::init(768, 1024);
+	let out = gfx::render_target(768, 1024, gfx::RGBA8);
+	for i in 120 { fp_step(1.0 / 60.0); }
+	face_say(a[3], 1.0);
+	let names = ["PP", "O", "E", "FF"];
+	var prev = -1;
+	for name in names {
+		var found = -1;
+		var s = prev + 1;
+		while s < sg_vis.len && found < 0 {
+			if fc_vis[sg_vis[s]].name == name { found = s; }
+			s += 1;
+		}
+		if found >= 0 {
+			prev = found;
+			let mid = (sg_t0[found] + sg_t1[found]) / 2;
+			while fc_time < mid { fp_step(1.0 / 240.0); }
+			fp_shot(out, str(a[2], name, ".png"));
+		}
+	}
+	var steps = 0;
+	while fc_bl_val < 0.9 && steps < 7200 {
+		fp_step(1.0 / 240.0);
+		steps += 1;
+	}
+	fp_shot(out, str(a[2], "blink.png"));
+}

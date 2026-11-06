@@ -87,23 +87,23 @@ fcl_all_sorrow|19
 mouthfrown|19
 ```
 
-The visemes are data, built once into a module `var fc_vis FcVis[>..]` (struct `FcVis { name byte[>..], jaw f32, funnel f32, pucker f32, shrug f32, stretch f32, smile f32, press f32, upup f32, lowdn f32, len f32, a_jaw f32, a_round f32, a_lips f32, a_spread f32, ahead f32 }`): the shape targets (stretch, smile, press, upup and lowdn drive both the Left and Right channel), the length in units (1 for consonants, 1.5 for vowels, 0 for silence whose length is set by the pause), the dominance of the segment over each channel group (jaw; rounding: funnel and pucker; lips: shrug, press, upup, lowdn; spread: stretch and smile) and `ahead`, how fast the rounding dominance falls off before the segment starts (per second; small means lip rounding is anticipated early).
+The visemes are data, built once into a module `var fc_vis FcVis[>..]` (struct `FcVis { name byte[>..], jaw f32, funnel f32, pucker f32, shrug f32, stretch f32, smile f32, press f32, upup f32, lowdn f32, len f32, a_jaw f32, a_round f32, a_lips f32, a_spread f32, ahead f32, fall f32 }`): the shape targets (stretch, smile, press, upup and lowdn drive both the Left and Right channel), the length in units (1 for consonants, 1.5 for vowels, 0 for silence whose length is set by the pause), the dominance of the segment over each channel group (jaw; rounding: funnel and pucker; lips: shrug, press, upup, lowdn; spread: stretch and smile), `ahead`, how fast the rounding dominance falls off before the segment starts (per second; small means lip rounding is anticipated early), and `fall`, how fast the jaw, lips and spread dominance falls off on either side (per second; large keeps a closure from swallowing its neighbors).
 
 ```table fc_vis_rows FcVis
-sil|0|0|0|0|0|0|0|0|0|0|0.6|0.3|0.6|0.3|25
-PP|0|0|0|0.15|0|0|0.55|0|0|1|12|0.3|12|1|25
-FF|0.06|0|0|0.35|0|0|0|0.25|0|1|4|0.5|8|0.8|25
-TH|0.12|0|0|0|0.1|0|0|0|0.1|1|1.5|0.2|0.5|0.4|25
-DD|0.12|0|0|0|0.12|0|0|0|0|1|1.2|0.15|0.3|0.4|25
-kk|0.16|0|0|0|0|0|0|0|0|1|1|0.15|0.2|0.3|25
-SS|0.05|0|0|0|0.25|0.12|0|0|0|1|2.5|0.3|0.4|0.8|25
-CH|0.1|0.45|0.1|0|0|0|0|0|0|1|2|2|0.5|0.6|25
-RR|0.12|0.1|0.35|0|0|0|0|0|0|1|1|1.5|0.3|0.5|25
-aa|0.38|0|0|0|0|0|0|0.05|0.15|1.5|1.6|0.6|1|1|25
-E|0.26|0|0|0|0.3|0|0|0|0.1|1.5|1.4|0.6|0.9|1|25
-I|0.12|0|0|0|0.25|0.25|0|0|0|1.5|1.2|0.6|0.9|1.4|25
-O|0.26|0.55|0.15|0|0|0|0|0|0|1.5|1.4|3|0.9|1|7
-U|0.1|0.2|0.65|0|0|0|0|0|0|1.5|1.2|3|0.9|1|7
+sil|0|0|0|0|0|0|0|0|0|0|0.6|0.3|0.6|0.3|25|25
+PP|0|0|0|0|0|0|0.3|0|0|1|12|0.3|12|1|25|60
+FF|0.05|0|0|0|0|0|0|0.3|0|1|4|0.5|8|0.8|25|45
+TH|0.12|0|0|0|0.1|0|0|0|0.1|1|1.5|0.2|0.5|0.4|25|25
+DD|0.12|0|0|0|0.12|0|0|0|0|1|1.2|0.15|0.3|0.4|25|25
+kk|0.16|0|0|0|0|0|0|0|0|1|1|0.15|0.2|0.3|25|25
+SS|0.05|0|0|0|0.25|0.12|0|0|0|1|2.5|0.3|0.4|0.8|25|25
+CH|0.1|0.45|0.1|0|0|0|0|0|0|1|2|2|0.5|0.6|25|25
+RR|0.12|0.1|0.35|0|0|0|0|0|0|1|1|1.5|0.3|0.5|25|25
+aa|0.45|0|0|0|0|0|0|0.05|0.1|1.5|2|0.6|1|1|25|25
+E|0.32|0|0|0|0.3|0|0|0|0.08|1.5|2|0.6|0.9|1|25|25
+I|0.16|0|0|0|0.25|0.25|0|0|0|1.5|2|0.6|0.9|1.4|25|25
+O|0.3|0.6|0.15|0|0|0|0|0|0|1.5|2|3|0.9|1|7|25
+U|0.12|0.2|0.65|0|0|0|0|0|0|1.5|2|3|0.9|1|7|25
 ```
 
 Spelling to visemes is data, built once into a module `var fc_graphs FcGraph[>..]` (struct `FcGraph { g byte[>..], v1 byte[>..], v2 byte[>..] }`): a grapheme and up to two visemes, `-` for none. Two-letter rows come first and are tried before single letters.
@@ -194,7 +194,9 @@ Module state: `var fc_built = false`; `var fc_item = -1`, `var fc_asset = -1`; t
 
 `fc_calibrate(node int, k int, ch int)` measures an eye shape on the first primitive `p = gltf::prims[gltf::meshes[gltf::nodes[node].mesh].prims.first]` of the binding's mesh (do nothing when `k >= p.targets`): for each vertex v below `p.vcount`, the rest position r is `gltf::verts` at `(p.vfirst + v) * gltf::VERTEX_FLOATS` (3 floats) and the delta d is `gltf::morphs` at `(p.mfirst + k * p.vcount + v) * gltf::MORPH_FLOATS` (3 floats). Over the vertices with `|d| > 0.00001` take the bounding box center c of r and the vertex with the largest |d|. With `q = r - c` and `n = q + d` for that vertex: for an Up or Down channel (ch 29 to 32) the angle is `atan2(n.y, n.z) - atan2(q.y, q.z)`, for an In or Out channel (ch 33 to 36) `atan2(n.x, n.z) - atan2(q.x, q.z)`; wrap the angle into [-pi, pi] and set `fc_cal[ch]` to it and `fc_eye_m[(ch - 29) % 2] = c` (the eyes mesh is bound in model space at rest).
 
-`face_open(path const byte[:], a int, it int) int` binds the face of asset a (item it), whose file is at path: call `fc_build()` when not built; set fc_asset and fc_item; clear the bindings, `fc_has` and every per-channel array; set `fc_eye_m` to (±0.03, 1.5, 0.1) (left +x) as a fallback. Read the file with the unqualified `read_file(path, data)` into a `byte[>..]` (return 0 on failure). Find the JSON: when the data starts with "glTF", walk the chunks from byte 12 (`len = gltf::u32le(data, o)`, `kind = gltf::u32le(data, o + 4)`, the JSON chunk has kind 0x4E4F534A and starts at o + 8; next chunk at `o + 8 + (len + 3) / 4 * 4`), else the whole file is JSON. Parse with `json::parse(text, d)` into a `var d = json::Doc {}` (returns the root and an error text; return 0 when the root is negative). Get the node and mesh arrays with `gltf::get(d, root, "nodes")` and `gltf::get(d, root, "meshes")` and list their elements with `gltf::children_of(d, arr, list)`. For each node element at glTF index n with a whole-number "mesh" m (`gltf::whole(d, node, "mesh", -1) >= 0`): with `ex = gltf::get(d, mesh_m, "extras")` and `tn = gltf::get(d, ex, "targetNames")`, list the names; for each name at target index t below 64 whose `fc_channel_of(json::text_of(d, name))` is ch >= 0: push the binding (`gltf::assets[a].nodes.first + n`, t, ch), set `fc_has[ch] = true`, and when ch is 29 to 36 and `fc_cal[ch] == 0` call `fc_calibrate(node, t, ch)`. Then `fc_bl_next = fc_time + 1.0 + fc_rand() * 2.0`. Return the number of bindings.
+`face_open(path const byte[:], a int, it int) int` reads the file at path with the unqualified `read_file(path, data)` into a `byte[>..]` (return 0 on failure) and returns `face_open_bytes(data[..], a, it)`.
+
+`face_open_bytes(data const byte[:], a int, it int) int` binds the face of asset a (item it) from the bytes of its file (the page's browser build has little room for a second copy, so the view hands over the bytes it already read): call `fc_build()` when not built; set fc_asset and fc_item; clear the bindings, `fc_has` and every per-channel array; set `fc_eye_m` to (±0.03, 1.5, 0.1) (left +x) as a fallback. Return 0 when data is empty. Find the JSON: when the data starts with "glTF", walk the chunks from byte 12 (`len = gltf::u32le(data, o)`, `kind = gltf::u32le(data, o + 4)`, the JSON chunk has kind 0x4E4F534A and starts at o + 8; next chunk at `o + 8 + (len + 3) / 4 * 4`), else the whole file is JSON. Parse with `json::parse(text, d)` into a `var d = json::Doc {}` (returns the root and an error text; return 0 when the root is negative). Get the node and mesh arrays with `gltf::get(d, root, "nodes")` and `gltf::get(d, root, "meshes")` and list their elements with `gltf::children_of(d, arr, list)`. For each node element at glTF index n with a whole-number "mesh" m (`gltf::whole(d, node, "mesh", -1) >= 0`): with `ex = gltf::get(d, mesh_m, "extras")` and `tn = gltf::get(d, ex, "targetNames")`, list the names; for each name at target index t below 64 whose `fc_channel_of(json::text_of(d, name))` is ch >= 0: push the binding (`gltf::assets[a].nodes.first + n`, t, ch), set `fc_has[ch] = true`, and when ch is 29 to 36 and `fc_cal[ch] == 0` call `fc_calibrate(node, t, ch)`. Then `fc_bl_next = fc_time + 1.0 + fc_rand() * 2.0`. Return the number of bindings.
 
 `face_info() int` returns 1 when `fc_has[11]`, plus 2 when `fc_has[0]` or `fc_has[1]`, plus 4 when any of channels 29 to 36 is bound.
 
@@ -212,7 +214,7 @@ Module state: `var fc_built = false`; `var fc_item = -1`, `var fc_asset = -1`; t
 
 `fc_spring(x f32, v f32, g f32, w f32, dt f32) float2` is the exact critically damped step toward g with angular frequency w: `y = x - g`, `e = exp(-w * dt)`, `j = (v + w * y) * dt`; returns `float2 { g + (y + j) * e, (v - w * j) * e }` (new value, new velocity).
 
-`fc_speech(t f32)` sets `fc_st` for the speech channels from the segments by dominance blending (Cohen and Massaro): four groups g (0 jaw, 1 rounding, 2 lips, 3 spread) each evaluated at its own lead time `tg = t + lead[g]` with `lead = { 0.044, 0.067, 0.036, 0.057 }` (2 / omega of the group's spring). Each group starts with dominance sum `0.015` (the neutral face) and zero numerators. For each segment s with row `v = fc_vis[sg_vis[s]]`, when `sg_t0[s] - 0.7 < tg && sg_t1[s] + 0.7 > tg`: `tau = sg_t0[s] - tg` when `tg < sg_t0[s]`, `tg - sg_t1[s]` when `tg > sg_t1[s]`, else 0; the fall-off is 25 except for the rounding group, which uses `v.ahead` before the segment and 12 after it; `D = alpha * exp(-falloff * tau)` with alpha `v.a_jaw`, `v.a_round`, `v.a_lips` or `v.a_spread`; add D to the group's sum and D times the row's value to each channel's numerator: jaw group: 11 jaw; rounding: 12 funnel, 13 pucker; lips: 14 shrug, 23 and 24 press, 25 and 26 upup, 27 and 28 lowdn; spread: 21 and 22 stretch, 17 and 18 smile. For the jaw group also add D to a closure sum when the row's name is "PP". Each `fc_st[c]` is its numerator over its group's sum; `fc_st[37]` is the closure sum over the jaw group's sum.
+`fc_speech(t f32)` sets `fc_st` for the speech channels from the segments by dominance blending (Cohen and Massaro): four groups g (0 jaw, 1 rounding, 2 lips, 3 spread) each evaluated at its own lead time `tg = t + lead[g]` with `lead = { 0.044, 0.067, 0.036, 0.057 }` (2 / omega of the group's spring). Each group starts with dominance sum `0.015` (the neutral face) and zero numerators. For each segment s with row `v = fc_vis[sg_vis[s]]`, when `sg_t0[s] - 0.7 < tg && sg_t1[s] + 0.7 > tg`: `tau = sg_t0[s] - tg` when `tg < sg_t0[s]`, `tg - sg_t1[s]` when `tg > sg_t1[s]`, else 0; the fall-off is `v.fall` except for the rounding group, which uses `v.ahead` before the segment and 12 after it; `D = alpha * exp(-falloff * tau)` with alpha `v.a_jaw`, `v.a_round`, `v.a_lips` or `v.a_spread`; add D to the group's sum and D times the row's value to each channel's numerator: jaw group: 11 jaw; rounding: 12 funnel, 13 pucker; lips: 14 shrug, 23 and 24 press, 25 and 26 upup, 27 and 28 lowdn; spread: 21 and 22 stretch, 17 and 18 smile. For the jaw group also add D to a closure sum when the row's name is "PP". Each `fc_st[c]` is its numerator over its group's sum; `fc_st[37]` is the closure sum over the jaw group's sum.
 
 `fc_blink_start(amp f32)` starts a blink now unless one is running (`fc_bl_t >= 0`): `fc_bl_t = 0`, `fc_bl_amp = amp`, `fc_bl_tc = 0.1 + 0.035 * fc_rand()`, `fc_bl_th = 0.015 + 0.02 * fc_rand()`, `fc_bl_to = fc_bl_tc * (1.7 + 0.6 * fc_rand())`, `fc_bl_last = fc_time`, `fc_bl_count += 1`.
 

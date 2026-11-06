@@ -15,8 +15,8 @@ var fc_chans FcChan[>..];
 === -42cf2ab0171bb01f
 struct FcAlias { name byte[>..], ch int }
 var fc_aliases FcAlias[>..];
-=== 4dff11ebe420369d
-struct FcVis { name byte[>..], jaw f32, funnel f32, pucker f32, shrug f32, stretch f32, smile f32, press f32, upup f32, lowdn f32, len f32, a_jaw f32, a_round f32, a_lips f32, a_spread f32, ahead f32 }
+=== 26dae1401f51973e
+struct FcVis { name byte[>..], jaw f32, funnel f32, pucker f32, shrug f32, stretch f32, smile f32, press f32, upup f32, lowdn f32, len f32, a_jaw f32, a_round f32, a_lips f32, a_spread f32, ahead f32, fall f32 }
 var fc_vis FcVis[>..];
 === -11f66356af35a399
 struct FcGraph { g byte[>..], v1 byte[>..], v2 byte[>..] }
@@ -226,8 +226,14 @@ fn fc_calibrate(node int, k int, ch int) {
 	fc_cal[ch] = a;
 	fc_eye_m[(ch - 29) % 2] = c;
 }
-=== 778e0a63f8853e84
+=== 112b5b0e80471c41
 fn face_open(path const byte[:], a int, it int) int {
+	var data byte[>..] = [];
+	if !read_file(path, data) { return 0; }
+	return face_open_bytes(data[..], a, it);
+}
+=== -5e4e095c9a96c022
+fn face_open_bytes(data const byte[:], a int, it int) int {
 	if !fc_built { fc_build(); }
 	fc_asset = a;
 	fc_item = it;
@@ -247,52 +253,55 @@ fn face_open(path const byte[:], a int, it int) int {
 	}
 	fc_eye_m[0] = float3 { 0.03, 1.5, 0.1 };
 	fc_eye_m[1] = float3 { -0.03, 1.5, 0.1 };
-	var data byte[>..] = [];
-	read_file(path, data);
 	if data.len == 0 { return 0; }
-	var o0 = 0;
-	var o1 = data.len;
-	if data.len >= 4 && data[0] == 'g' && data[1] == 'l' && data[2] == 'T' && data[3] == 'F' {
+	var text const byte[:] = data;
+	if data.len >= 12 && data[0] == 'g' && data[1] == 'l' && data[2] == 'T' && data[3] == 'F' {
 		var o = 12;
-		o1 = 0;
-		while o + 8 <= data.len {
-			let len = gltf::u32le(data, o) as int;
-			let kind = gltf::u32le(data, o + 4) as int;
+		var found = false;
+		while !found && o + 8 <= data.len {
+			let len = gltf::u32le(data, o);
+			let kind = gltf::u32le(data, o + 4);
 			if kind == 0x4E4F534A {
-				o0 = o + 8;
-				o1 = min(o0 + len, data.len);
-				break;
+				let s = o + 8;
+				let e = min(s + len, data.len);
+				text = data[s..e];
+				found = true;
+			} else {
+				o += 8 + (len + 3) / 4 * 4;
 			}
-			o += 8 + (len + 3) / 4 * 4;
 		}
 	}
-	if o1 <= o0 { return 0; }
 	var d = json::Doc {};
-	let root, err = json::parse(data[o0..o1], d);
+	let root, err = json::parse(text, d);
 	if root < 0 { return 0; }
-	let nodes_i = gltf::get(d, root, "nodes");
-	let meshes_i = gltf::get(d, root, "meshes");
+	let narr = gltf::get(d, root, "nodes");
+	let marr = gltf::get(d, root, "meshes");
 	var nl int[>..] = [];
 	var ml int[>..] = [];
-	gltf::children_of(d, nodes_i, nl);
-	gltf::children_of(d, meshes_i, ml);
+	gltf::children_of(d, narr, nl);
+	gltf::children_of(d, marr, ml);
 	for n in nl.len {
 		let m = gltf::whole(d, nl[n], "mesh", -1);
-		if m < 0 || m >= ml.len { continue; }
-		let ex = gltf::get(d, ml[m], "extras");
-		let tn = gltf::get(d, ex, "targetNames");
-		var names int[>..] = [];
-		gltf::children_of(d, tn, names);
-		for t in names.len {
-			if t >= 64 { break; }
-			let ch = fc_channel_of(json::text_of(d, names[t]));
-			if ch < 0 { continue; }
-			let gn = gltf::assets[a].nodes.first + n;
-			fb_node.push(gn);
-			fb_k.push(t);
-			fb_ch.push(ch);
-			fc_has[ch] = true;
-			if ch >= 29 && ch <= 36 && fc_cal[ch] == 0.0 { fc_calibrate(gn, t, ch); }
+		if m >= 0 && m < ml.len {
+			let ex = gltf::get(d, ml[m], "extras");
+			let tn = gltf::get(d, ex, "targetNames");
+			var names int[>..] = [];
+			gltf::children_of(d, tn, names);
+			for t in names.len {
+				if t < 64 {
+					let ch = fc_channel_of(json::text_of(d, names[t]));
+					if ch >= 0 {
+						let node = gltf::assets[a].nodes.first + n;
+						fb_node.push(node);
+						fb_k.push(t);
+						fb_ch.push(ch);
+						fc_has[ch] = true;
+						if ch >= 29 && ch <= 36 && fc_cal[ch] == 0.0 {
+							fc_calibrate(node, t, ch);
+						}
+					}
+				}
+			}
 		}
 	}
 	fc_bl_next = fc_time + 1.0 + fc_rand() * 2.0;
@@ -501,11 +510,11 @@ fn fc_spring(x f32, v f32, g f32, w f32, dt f32) float2 {
 	let j = (v + w * y) * dt;
 	float2 { g + (y + j) * e, (v - w * j) * e }
 }
-=== 17b660252c5d28b6
+=== -fb515b0fe318cbc
 fn fc_speech(t f32) {
 	let lead f32[4] = [0.044, 0.067, 0.036, 0.057];
-	var sum f32[4] = [0.015; 4];
 	var num f32[38] = [0.0; 38];
+	var sum f32[4] = [0.015; 4];
 	var clo f32 = 0.0;
 	for g in 4 {
 		let tg = t + lead[g];
@@ -518,32 +527,39 @@ fn fc_speech(t f32) {
 				} else if tg > sg_t1[s] {
 					tau = tg - sg_t1[s];
 				}
-				var fo f32 = 25.0;
+				var fo f32 = v.fall;
 				if g == 1 {
 					fo = if tg < sg_t0[s] { v.ahead } else { 12.0 };
 				}
-				let al = match g { 0 => v.a_jaw, 1 => v.a_round, 2 => v.a_lips, _ => v.a_spread };
-				let dd = al * fc_exp(-fo * tau);
-				sum[g] += dd;
-				if g == 0 {
-					num[11] += dd * v.jaw;
-					if v.name == "PP" { clo += dd; }
-				} else if g == 1 {
-					num[12] += dd * v.funnel;
-					num[13] += dd * v.pucker;
+				var alpha f32 = v.a_jaw;
+				if g == 1 {
+					alpha = v.a_round;
 				} else if g == 2 {
-					num[14] += dd * v.shrug;
-					num[23] += dd * v.press;
-					num[24] += dd * v.press;
-					num[25] += dd * v.upup;
-					num[26] += dd * v.upup;
-					num[27] += dd * v.lowdn;
-					num[28] += dd * v.lowdn;
+					alpha = v.a_lips;
+				} else if g == 3 {
+					alpha = v.a_spread;
+				}
+				let d f32 = alpha * fc_exp(-fo * tau);
+				sum[g] += d;
+				if g == 0 {
+					num[11] += d * v.jaw;
+					if v.name == "PP" { clo += d; }
+				} else if g == 1 {
+					num[12] += d * v.funnel;
+					num[13] += d * v.pucker;
+				} else if g == 2 {
+					num[14] += d * v.shrug;
+					num[23] += d * v.press;
+					num[24] += d * v.press;
+					num[25] += d * v.upup;
+					num[26] += d * v.upup;
+					num[27] += d * v.lowdn;
+					num[28] += d * v.lowdn;
 				} else {
-					num[21] += dd * v.stretch;
-					num[22] += dd * v.stretch;
-					num[17] += dd * v.smile;
-					num[18] += dd * v.smile;
+					num[21] += d * v.stretch;
+					num[22] += d * v.stretch;
+					num[17] += d * v.smile;
+					num[18] += d * v.smile;
 				}
 			}
 		}
@@ -551,12 +567,17 @@ fn fc_speech(t f32) {
 	fc_st[11] = num[11] / sum[0];
 	fc_st[12] = num[12] / sum[1];
 	fc_st[13] = num[13] / sum[1];
-	for c in [14, 23, 24, 25, 26, 27, 28] {
-		fc_st[c] = num[c] / sum[2];
-	}
-	for c in [17, 18, 21, 22] {
-		fc_st[c] = num[c] / sum[3];
-	}
+	fc_st[14] = num[14] / sum[2];
+	fc_st[23] = num[23] / sum[2];
+	fc_st[24] = num[24] / sum[2];
+	fc_st[25] = num[25] / sum[2];
+	fc_st[26] = num[26] / sum[2];
+	fc_st[27] = num[27] / sum[2];
+	fc_st[28] = num[28] / sum[2];
+	fc_st[21] = num[21] / sum[3];
+	fc_st[22] = num[22] / sum[3];
+	fc_st[17] = num[17] / sum[3];
+	fc_st[18] = num[18] / sum[3];
 	fc_st[37] = clo / sum[0];
 }
 === -6f392ad42f6cf955
