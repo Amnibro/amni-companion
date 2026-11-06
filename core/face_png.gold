@@ -1,7 +1,7 @@
 use std
 into face_png.amni
 
-Imports: os, math, gfx, gfx.linalg, gfx.gltf, gfx.motion, gfx.scene3d, spring (the local module spring.amni), mix (the local module mix.amni) and face (the local module face.amni). The mix module's `mix_open` and `mix_advance` and the face module's `face_open`, `face_rig`, `face_seed`, `face_look_at`, `face_say`, `face_advance`, `fc_eye_m`, `fc_bl_val`, `fc_time`, `sg_vis`, `sg_t0`, `sg_t1` and `fc_vis` are used unqualified.
+Imports: os, math, gfx, gfx.linalg, gfx.gltf, gfx.motion, gfx.scene3d, spring (the local module spring.amni), mix (the local module mix.amni) and face (the local module face.amni). The mix module's `mix_open` and `mix_advance` and the face module's `face_open`, `face_rig`, `face_seed`, `face_look_at`, `face_say`, `face_advance`, `fc_eye_m`, `fc_bl_val`, `fc_time`, `sg_vis`, `sg_t0`, `sg_t1`, `sg_n` (the segment count; the lists are fixed arrays, so loop to sg_n, never .len) and `fc_vis` are used unqualified.
 
 `fp_slot(asset int, name const byte[:]) i32` is the asset-local index of the named node (`gltf::find_node(asset, name) - gltf::assets[asset].nodes.first`), or -1 when it is not found.
 
