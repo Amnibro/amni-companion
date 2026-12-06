@@ -1,4 +1,4 @@
-import sys;sys.path.insert(0,'/home/anmire/ai/mosaic')
+import sys;sys.path.insert(0,'/home/anmire/ai/Language/mosaic')
 from mosaic import assets as A
 T="full body character concept art, standing straight in a T-pose with both arms held straight out horizontally to the sides, palms down, legs slightly apart, feet flat, front view, symmetrical, whole body visible head to toe, centered, plain light gray studio background, soft even lighting, stylized realistic 3D game character, clean readable shapes, highly detailed"
 C={"holo":"an adult woman in her mid twenties with a mature face, heart-shaped face with high cheekbones, hazel eyes, long wavy golden honey blonde hair in two high twin tails tied with black ties, side-swept bangs, smoky winged eyeliner, black choker with a small silver plate, silver chain necklace, fitted black tank top, wide grey studded belt with a square silver buckle, red tartan plaid pleated knee-length skirt, black fingerless leather gloves, black knee socks with two white stripes, black lace-up platform combat boots",
