@@ -1,6 +1,6 @@
 # Amni-Companion
 
-**A 3D AI companion that lives in your browser.** Bring your own model and your own AI key, talk to it by voice or text, and see it standing over your camera with body tracking and gesture recognition. Everything runs on your device.
+Load a GLB or VRM model and talk to it in your browser. Turn on the camera to see it mirror a wave.
 
 [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue.svg)](./LICENSE)
 
@@ -20,7 +20,7 @@
 - **Feet that stay planted.** Every clip is baked with foot contacts and its own ground speed. A planted foot holds its spot in the room while the body walks, turns or leans (two-bone leg IK with a pelvis drop), turning in place takes small steps, and forearm twist joints keep the wrists from pinching when the hands turn over.
 - **Camera AR with body tracking.** The companion stands over your camera feed and can mirror your body like a reflection.
 - **It notices you.** On-device recognition of waves, claps, hands up, pointing, crossed arms, T-poses, approaching and backing away; hand signs (thumbs up and down, peace, love, fist, open palm, pointing up); smiles, surprise, frowns, winks, nods and head shakes; and everyday objects you hold up. It reacts out loud if you let it.
-- **Room AR** (WebXR floor placement) is not in the 1.4 builds: the Helium renderer does not draw in WebXR sessions yet.
+- **Camera placement.** Version 1.4 places the character in the camera view. Room-scale WebXR floor placement requires a different renderer.
 - **Voice.** Speech recognition and synthesis through the browser, with on-device recognition where the browser supports it.
 - **Private by design.** No accounts, no servers, no analytics. Settings, keys, models and conversation history live only in your browser, and **Erase everything** wipes them.
 
@@ -52,6 +52,9 @@ Open **AI brain**, pick a service and paste your key. The key is stored in this 
 
 When the camera is on and you ask what it sees, the connected brain gets a single snapshot. Nothing else leaves your device.
 
+<details>
+<summary>Renderer and model pipeline</summary>
+
 ## How it is built
 
 - `core/` is the companion's core, written in **Gold** (plain English specs) and compiled to checked **Helium**, then to WebAssembly (`web/companion.wasm`). It does the skeleton matching, motion retargeting, the pose solver behind look-at and emotes, body-tracking filtering and solving, gesture and expression recognition, reply-tag parsing and the offline brain.
@@ -65,7 +68,12 @@ node tools/apptest.mjs   # drive the built app in headless Chrome (WebGPU): mode
 tools/stock.sh   # rebuild Holo and Dex from art/*.json (needs AMNI_SCIENT, see below)
 ```
 
+</details>
+
 ## Stock companions
+
+<details>
+<summary>Models, textures and lighting</summary>
 
 Holo and Dex are specs, not hand-edited meshes. `art/holo.json` and `art/dex.json` set sex, height in inches, build, body preferences (`prefs`: chest, waist, hips, thighs, calves, legs, arms, shoulders, head), the face (`portrait`: a front portrait made from the concept art, with its MediaPipe landmarks, hair and skin mask, and the concept's skin tone), extra shape sliders (`face`: MakeHuman sliders such as `neck-scale-horiz`, plus `skull-flat` and `skull-wide`, which round the cranium without touching the face), skin, eyes, makeup, hair and wear. `tools/stock.sh` passes them to the Amni-CAD character builder (`tools/build-characters.py` in the Amni-Scient checkout named by `AMNI_SCIENT`, default `~/ai/Web/Amni-Scient-Site/amni-scient-luke`), which:
 
@@ -85,6 +93,11 @@ Materials tagged `amni: skin` in their glTF extras get the app's skin shader: li
 ### Hair shading
 
 Materials tagged `amni: hair` get the app's hair shader, a strand model after Marschner et al. 2003 with the real-time fits from Karis 2016: a white primary reflection shifted toward the root, a colored secondary reflection shifted toward the tip, and light passing through loose hair when it is backlit. The strand direction comes from the card's vertex tangents, a per-strand id in the engine's data map jitters the highlight, depth in the atlas and the card's distance from the scalp darken inner hair, and alpha to coverage with mip-scaled alpha keeps thin strands smooth and visible at a distance. The material's `hairSpec` extra scales the primary reflection per groom (the blond braid uses 0.7 with roughness 0.42, so converging strands don't break it into gray patches), and environment reflections on hair are tinted by the strand color, since card normals aren't fiber normals. Color varies the way real hair does: each card (its atlas column) gets its own saturation and value, mostly toward ash rather than brighter yellow, each strand in the atlas adds a smaller jitter, and tips run slightly lighter. Locks therefore read as separate tones from across the room instead of one flat color (`hairVar` extra, 1 by default, 0 turns it off).
+
+</details>
+
+<details>
+<summary>Build a companion from concept art</summary>
 
 ## Make your own companion from concept art
 
@@ -119,7 +132,9 @@ tools/character.sh nova nova_front.png female 1.68 --back nova_back.png
 
 The analysis runs in headless Chromium through `tools/analyze.mjs`: set `PW` to a folder whose `node_modules` has `playwright-core`, and `CHROME` to a Chromium or headless-shell binary. The first run downloads two MediaPipe models (Apache-2.0) to `~/.cache/amni-companion/mediapipe`.
 
-Limits: without a back view the back is a best guess (no hoods, back pockets or back prints), loose garments other than skirts and dresses (capes, big coats) follow the body, hands, glasses and jewelry are painted rather than modeled, and thick hair seen from the side is smoother than in the concept.
+Include a back view for hoods, pockets and prints. Capes and large coats move with the body. Hand details, glasses and jewelry use painted textures. Check the hair silhouette in profile.
+
+</details>
 
 ## License
 
