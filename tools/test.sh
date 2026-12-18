@@ -1,6 +1,8 @@
 #!/bin/bash
 set -euo pipefail
-cd "$(dirname "$0")/../core"
+cd "$(dirname "$0")/.."
+node --test tools/gnm-test.mjs
+cd core
 H=${HELIUM:-$HOME/ai/amni-lang/helium-webgpu}
 out=$(mktemp -d "${XDG_RUNTIME_DIR:-/tmp}/companion-test.XXXXXX")
 trap 'rm -rf "$out"' EXIT

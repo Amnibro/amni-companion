@@ -82,6 +82,7 @@ class Avatar{
   loco(on,run){on?this.playClip(run&&this.has('Jog_Fwd_Loop')?'Jog_Fwd_Loop':'Walk_Loop',.25):(this.cur==='Walk_Loop'||this.cur==='Jog_Fwd_Loop')&&this.base(.3)}
   emote(n){if(n==='tpose')return this.anim('tpose');const e=EMOTE[n];if(!e)return false;this.emotes=this.emotes.filter(x=>x.n!==n);this.emotes.push({n,e,t:0});return true}
   setFace(n,v=1,hold=2.5){this.faceT[n]=v;hold&&setTimeout(()=>this.faceT[n]=0,hold*1000)}
+  setTrackedFace(map){this.trackFace=map}
   speaking(on){this.talk=on?1:0;!this.sitting&&(this.cur==='Relax_Loop'||this.cur==='Relax_Talk_Loop')&&this.base(.5)}
   lookAt(p,w=1){this.look=p;this.lookTarget=w}
   pose(out,w=1){this.track=out;this.trackTarget=w}
@@ -104,12 +105,13 @@ class Avatar{
     if(this.lookW>.01&&hf&&!W[5*5+4]){const[fwd,yf,pf]=hf,ya=yf+cl(o[10],-1.05,1.05),pa=pf+cl(o[11],-.5,.5),to=v3(Math.sin(ya)*Math.cos(pa),Math.sin(pa),Math.cos(ya)*Math.cos(pa)),qf=new THREE.Quaternion().setFromUnitVectors(fwd,to);for(const[k,s]of[[4,.45],[5,1]]){if(this.slot[k]<0||W[5*k+4])continue;const qq=new THREE.Quaternion().slerp(qf,s).multiply(new THREE.Quaternion().fromArray(L,12*k));W.set([qq.x,qq.y,qq.z,qq.w,1],5*k);wt[k]=Math.max(wt[k],this.lookW);any=true}}
     if(this.breath)for(const[k,x,a]of BR){if(this.slot[k]<0||W[5*k+4]===2||k===4&&W[24])continue;const had=W[5*k+4],qq=new THREE.Quaternion().setFromAxisAngle(v3(x==='x'?1:0,0,x==='z'?1:0).applyQuaternion(rq),a*o[32]*this.breath).multiply(new THREE.Quaternion().fromArray(had?W:L,had?5*k:12*k));W.set([qq.x,qq.y,qq.z,qq.w,1],5*k);had||(wt[k]=1);any=true}
     if(any){const out=this.core.solve(this.slot,L,W),O=this.O;O.fill(0);this.slot.forEach((bi,k)=>{bi>=0&&out[5*k+4]>.5&&wt[k]>0&&(O.set(out.subarray(5*k,5*k+4),5*k),O[5*k+4]=wt[k])});this.v.apply(O)}
-    for(const k of['smile','surprised','sad','wink'])this.face[k]=(this.face[k]||0)+((this.faceT[k]||0)-(this.face[k]||0))*Math.min(1,dt*8),this.setMorph(k,this.face[k])
-    const ak=this.ak,f=this.face,tk=this.tk=(this.tk||0)+((this.talk?1:0)-(this.tk||0))*Math.min(1,dt*12)
-    ak.eyeBlinkLeft?(this.setA('eyeBlinkLeft',Math.max(o[0],f.wink||0)),this.setA('eyeBlinkRight',o[1])):this.setMorph('blink',Math.max(o[0],o[1]))
-    ak.jawOpen?MC.forEach((k,j)=>this.setA(k,Math.min(1,(k.startsWith('mouthSmile')?f.smile||0:0)+o[16+j]*tk))):this.setMorph('open',o[16]*tk)
-    ak.eyeLookUpLeft&&this.ec.forEach((k,j)=>this.setA(k,o[2+j]));ak.eyeWideLeft&&['Left','Right'].forEach((sd,j)=>this.setA('eyeWide'+sd,Math.max(o[28+j],f.surprised||0)))
-    this.vw={jawOpen:o[16]*tk,mouthUpperUpLeft:o[25]*tk,mouthUpperUpRight:o[26]*tk}
+    if(this.trackFace){for(const[k,v]of Object.entries(this.trackFace))this.setA(k,v);const tf=this.trackFace;this.vw={jawOpen:tf.jawOpen??tf.jaw_drop??0,mouthUpperUpLeft:tf.mouthUpperUpLeft||tf.upper_lip_raiser_l||0,mouthUpperUpRight:tf.mouthUpperUpRight||tf.upper_lip_raiser_r||0,mouthLowerDownLeft:tf.mouthLowerDownLeft||0,mouthLowerDownRight:tf.mouthLowerDownRight||0}}
+    else{for(const k of['smile','surprised','sad','wink'])this.face[k]=(this.face[k]||0)+((this.faceT[k]||0)-(this.face[k]||0))*Math.min(1,dt*8),this.setMorph(k,this.face[k])
+      const ak=this.ak,f=this.face,tk=this.tk=(this.tk||0)+((this.talk?1:0)-(this.tk||0))*Math.min(1,dt*12)
+      ak.eyeBlinkLeft?(this.setA('eyeBlinkLeft',Math.max(o[0],f.wink||0)),this.setA('eyeBlinkRight',o[1])):this.setMorph('blink',Math.max(o[0],o[1]))
+      ak.jawOpen?MC.forEach((k,j)=>this.setA(k,Math.min(1,(k.startsWith('mouthSmile')?f.smile||0:0)+o[16+j]*tk))):this.setMorph('open',o[16]*tk)
+      ak.eyeLookUpLeft&&this.ec.forEach((k,j)=>this.setA(k,o[2+j]));ak.eyeWideLeft&&['Left','Right'].forEach((sd,j)=>this.setA('eyeWide'+sd,Math.max(o[28+j],f.surprised||0)))
+      this.vw={jawOpen:o[16]*tk,mouthUpperUpLeft:o[25]*tk,mouthUpperUpRight:o[26]*tk}}
     this.teeth()
   }
   teeth(){if(!this.tm){this.tm=[];this.g.scene.traverse(o=>o.isMesh&&o.name==='teeth'&&[].concat(o.material).forEach(m=>this.tm.push([m,m.color.clone(),m.roughness])))}if(!this.tm.length)return;const v=this.vw||{},f=this.face||{},o=Math.min(1,3*(v.jawOpen||0)+1.5*((v.mouthUpperUpLeft||0)+(v.mouthUpperUpRight||0)+(v.mouthLowerDownLeft||0)+(v.mouthLowerDownRight||0))+.7*(f.smile||0)+(f.surprised||0)),s=o*o*(3-2*o),b=this.teethB=.4+.6*s;this.teethR=.75-.43*s}

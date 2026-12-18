@@ -52,6 +52,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .row.col{flex-direction:column;align-items:stretch}
 .row input:not([type=range]),.row select,.row textarea{flex:1;min-width:0;max-width:230px;height:38px;padding:0 10px;border-radius:10px;border:1px solid var(--line);background:rgba(7,9,20,.45);color:var(--text);font:inherit;font-size:14px}
 .row.col textarea{max-width:none;height:auto;padding:7px 10px;resize:vertical}
+.row.col input:not([type=range]){max-width:none}
 .row input[type=range]{flex:1;max-width:230px;accent-color:var(--a1)}
 .keybox{display:flex;gap:7px;flex:1;max-width:230px}
 .keybox input{max-width:none!important}

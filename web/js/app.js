@@ -8,8 +8,26 @@ import * as voice from './voice.js'
 import {Senses} from './senses.js'
 import * as store from './store.js'
 import {arSupported,startAR} from './xr.js'
-const VERSION='1.4.2',$=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],BASE=new URL('../',import.meta.url),now=()=>performance.now()
-const STOCK={holo:{name:'Holo',file:'models/holo.glb',img:'models/holo.webp',hair:'models/holo.hair',persona:'holo',blurb:'Bubbly punk-pop holo buddy',look:{liner:1,lids:1,clean:1,nose:1,hair:'0.63 0.41 0.2 1.82'}},dex:{name:'Dex',file:'models/dex.glb',img:'models/dex.webp',hair:'models/dex.hair',persona:'dex',blurb:'Calm engineer, dry wit',look:{hair:'0.03 0.022 0.018 0.45'}},mannequin:{name:'Mannequin',cname:'Amni',file:'anim/AnimationLibrary_Godot_Standard.gltf',img:'models/mannequin.webp',persona:'neutral',blurb:'Plain and simple'}}
+import {GnmPipeline,SOURCES,sha256Hex} from './gnm.js'
+const VERSION='1.5.0',$=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],BASE=new URL('../',import.meta.url),now=()=>performance.now()
+const STOCK={holo:{name:'Holo',file:'models/holo.glb',img:'models/holo.webp',hair:'models/holo.hair',persona:'holo',blurb:'Bubbly punk-pop holo buddy',look:{liner:1,lids:1,clean:1,nose:1,hair:'0.63 0.41 0.2 1.82'}},dex:{name:'Dex',file:'models/dex.glb',img:'models/dex.webp',hair:'models/dex.hair',persona:'dex',blurb:'Calm engineer, dry wit',look:{hair:'0.03 0.022 0.018 0.45'}},mannequin:{name:'Mannequin',cname:'Amni',file:'anim/AnimationLibrary_Godot_Standard.gltf',img:'models/mannequin.webp',persona:'neutral',blurb:'Plain and simple'},gnm:{name:'GNM',cname:'GNM',persona:'neutral',blurb:'Photoreal OpenXR head',gnm:true}}
+const gnmPipe=new GnmPipeline(),gnmUrl=k=>(S.gnmUrls&&S.gnmUrls[k])||SOURCES[k].url
+const irisOf=lm=>{if(!lm||lm.length<478)return null;const p=i=>lm[i];return{left:{iris:p(468),outer:p(33),inner:p(133),top:p(159),bottom:p(145)},right:{iris:p(473),outer:p(263),inner:p(362),top:p(386),bottom:p(374)}}}
+function gnmStat(){const e=$('#gnmStat');if(!e)return;e.textContent=[gnmPipe.mapper?'OpenXR expression mapper ready.':'Expression mapper not loaded yet.',gnmPipe.glr?'GLR-Small saved on this device.':'',gnmPipe.gmr?'GMR saved (not run here, not used to identify anyone).':'',gnmPipe.head?'OpenXR head loaded.':''].filter(Boolean).join(' ')}
+async function ensureGnmHead(){
+  let buf=await store.assets.get('gnm-head')
+  if(!buf){if(!confirm('Download the GNM OpenXR head (32 MB, Apache-2.0) from Hugging Face? It stays in this browser and is not used to identify anyone.'))throw new Error('GNM head was not downloaded.');status('Downloading the GNM OpenXR head…');const r=await fetch(gnmUrl('head'));if(!r.ok)throw new Error('Could not download the GNM head. Drop gnm_openxr_head.npz instead.');buf=new Uint8Array(await r.arrayBuffer());const sum=await sha256Hex(buf);if(sum!==SOURCES.head.sha256)throw new Error('The download did not match the published GNM v4 checksum.');await store.assets.put('gnm-head',buf)}
+  if(!gnmPipe.head)await gnmPipe.loadHead(buf)
+  return gnmPipe.glb()
+}
+async function addGnmBytes(buf,name){
+  status('Reading GNM file…')
+  try{if(/\.npz$/i.test(name)){await gnmPipe.loadHead(buf);await store.assets.put('gnm-head',buf);gnmStat();status('');return useModel('stock:gnm',true)}
+    const note=gnmPipe.noteAsset('file',buf);if(!note.ok)throw new Error(note.reason||'That model was not recognized.')
+    await store.assets.put('gnm-'+note.kind,buf);gnmStat();status('')
+    toast(note.kind==='mapper'?'OpenXR expression mapper is ready.':note.kind==='glr'?'GLR-Small is saved. Its 729 landmarks drive the face when a frame is supplied; the CNN is too heavy to run in the page.':note.kind==='gmr'?'GMR is saved. Identity fitting stays optional and is not used to recognize anyone.':'GNM file saved.',7000)
+  }catch(e){status('');toast(e.message,8000)}
+}
 const COOL={wave:7000,clap:7000,hands_up:7000,thumbs_up:7000,thumbs_down:7000,peace:7000,love:7000,fist:7000,pointing_up:7000,point:7000,wink:10000,nod:14000,head_shake:14000,object:4000},reacted={}
 let HE=!!navigator.gpu
 let hm=null,S=store.load(),core,lib,av=null,avMeta={name:'',persona:'neutral'},senses=null,listener=null,xr=null,mode='room',busy=false,talking=false,lastReact=0,home=new THREE.Vector3(),go=null,roam=0,lookOff=null,history=S.remember?S.history||[]:[],ctrl=null,roomView=null,greeted=false
@@ -91,22 +109,26 @@ let yaw=0,turn=0;function tick(t,frame){
     if(lookOff){if(now()>lookOff.until)lookOff=null;else{const o={left:[-1.7,0],right:[1.7,0],up:[0,1.7]}[lookOff.dir]||[0,0];lp=r.localToWorld(new THREE.Vector3(o[0],1.5+o[1],1.4))}}
     av.lookAt(lp,go?0:.95)
     if(mode==='camera'&&S.track&&senses?.world){const res=core.pose(senses.world,S.mirror,now()/1000,av.slot,av.rest);av.pose(res.out,res.n?1:0)}else av.pose(null)
+    if(mode==='camera'&&S.gnmFace!==false&&senses?.face?.[54]>0.5){try{const frame=gnmPipe.drive({mediapipe:senses.face,iris:irisOf(senses.faceLm),mirror:S.camera==='user',names:Object.keys(av.ak||{})});av.setTrackedFace(frame.ready?frame.names:null)}catch{av.setTrackedFace(null)}}else av.setTrackedFace(null)
     av.update(dt)
     const b=$('#bubble');if(!b.hidden){const p=av.head().add(new THREE.Vector3(0,.32*r.scale.x,0)).project(xr?renderer.xr.getCamera():camera),x=(p.x*.5+.5)*innerWidth,y=(-p.y*.5+.5)*innerHeight;b.style.left=Math.max(110,Math.min(innerWidth-110,x))+'px';b.style.top=Math.max(120,Math.min(innerHeight-170,y))+'px';now()>bubbleT&&(b.style.opacity=0,now()>bubbleT+400&&(b.hidden=true))}}
   xr||controls.update();renderer?.render(scene,camera);xr||hm?.sync(camera,pad.position)
 }
-async function modelBytes(id){if(id.startsWith('user:')){const m=await store.models.get(id);if(!m)throw new Error('That model is no longer saved here.');avMeta={name:m.name.replace(/\.(glb|vrm)$/i,''),persona:m.persona||'neutral'};return m.blob.arrayBuffer()}const k=id.replace('stock:',''),s=STOCK[k]||STOCK.holo;avMeta={name:s.cname||s.name,persona:s.persona};if(k==='mannequin')return new URL(s.file,BASE).href;const r=await fetch(new URL(s.file,BASE));if(!r.ok)throw new Error(`${s.name} isn't available yet.`);return r.arrayBuffer()}
+async function modelBytes(id){if(id==='stock:gnm'){avMeta={name:'GNM',persona:'neutral'};return ensureGnmHead()}if(id.startsWith('user:')){const m=await store.models.get(id);if(!m)throw new Error('That model is no longer saved here.');avMeta={name:m.name.replace(/\.(glb|vrm)$/i,''),persona:m.persona||'neutral'};return m.blob.arrayBuffer()}const k=id.replace('stock:',''),s=STOCK[k]||STOCK.holo;avMeta={name:s.cname||s.name,persona:s.persona};if(k==='mannequin')return new URL(s.file,BASE).href;const r=await fetch(new URL(s.file,BASE));if(!r.ok)throw new Error(`${s.name} isn't available yet.`);return r.arrayBuffer()}
 async function useModel(id,quiet){
-  status('Loading model…');try{const src=await modelBytes(id),hb=typeof src==='string'?await(await import('./heview.js')).glbOf(src):src.slice(0),_p=(parts=meshNames(hb)),next=await loadAvatar(core,src,lib);av?.dispose();hm?.dispose();hm=null;av=next;{const st=STOCK[id.replace('stock:','')],get=async u=>{const r=u&&await fetch(new URL(u,BASE)).catch(()=>null);return r?.ok?new Uint8Array(await r.arrayBuffer()):null};hm=await(await import('./heview.js')).heMirror(av,new Uint8Array(hb),await get(lookOf(id).do?null:st?.hair),await get(st?.cloth),new TextEncoder().encode(lookText(lookOf(id))));hm.v.through(mode==='camera')}scene.add(av.root);av.root.position.copy(home);av.root.scale.setScalar(S.scale);yaw=Math.atan2(camera.position.x,camera.position.z);S.model_id=id;save();$('#who').textContent=cname();renderModels();$('#rig').textContent=`Body parts matched: ${av.f.count} of 22.${av.morphs.open?' Talking mouth found.':''}${av.morphs.blink?' Blinks.':''}`;status('');quiet||respond(core.reply(context(),'who are you'),false)}
+  status('Loading model…');try{const src=await modelBytes(id),hb=typeof src==='string'?await(await import('./heview.js')).glbOf(src):src.slice(0),_p=(parts=meshNames(hb)),next=await loadAvatar(core,src,lib);av?.dispose();hm?.dispose();hm=null;av=next;{const st=STOCK[id.replace('stock:','')],get=async u=>{const r=u&&await fetch(new URL(u,BASE)).catch(()=>null);return r?.ok?new Uint8Array(await r.arrayBuffer()):null};hm=await(await import('./heview.js')).heMirror(av,new Uint8Array(hb),await get(lookOf(id).do?null:st?.hair),await get(st?.cloth),new TextEncoder().encode(lookText(lookOf(id))));hm.v.through(mode==='camera')}scene.add(av.root);av.root.position.copy(home);av.root.scale.setScalar(S.scale);yaw=Math.atan2(camera.position.x,camera.position.z);S.model_id=id;save();$('#who').textContent=cname();renderModels();$('#rig').textContent=`Body parts matched: ${av.f.count} of 22.${av.morphs.open?' Talking mouth found.':''}${av.morphs.blink?' Blinks.':''}${av.ak.jaw_drop||av.ak.brow_lowerer_l?' OpenXR face.':''}`;status('');quiet||respond(core.reply(context(),'who are you'),false)}
   catch(e){status('');toast(e.message,8000);if(!av&&id!=='stock:mannequin')return useModel(id==='stock:holo'?'stock:mannequin':'stock:holo',true)}
 }
 async function addFile(f){
-  if(!f)return;if(!/\.(glb|vrm)$/i.test(f.name))return toast('Use a .glb or .vrm file (a single binary glTF).');if(f.size>200*1048576)return toast('That file is over 200 MB; try a lighter model.')
+  if(!f)return
+  if(/\.tflite$/i.test(f.name)&&f.size>80*1048576)return toast('That file is too large to keep in the browser. GMR identity fitting stays optional and is not used to identify anyone.')
+  if(/\.(npz|tflite)$/i.test(f.name))return addGnmBytes(new Uint8Array(await f.arrayBuffer()),f.name)
+  if(!/\.(glb|vrm)$/i.test(f.name))return toast('Use a .glb, .vrm, GNM .npz, or GNM .tflite file.');if(f.size>200*1048576)return toast('That file is over 200 MB; try a lighter model.')
   status('Checking your model…');const buf=await f.arrayBuffer();try{const test=await loadAvatar(core,buf.slice(0),lib);test.dispose();const id=await store.models.put(f.name,buf);await useModel(id)}catch(e){status('');toast(e.message,9000)}
 }
 async function renderModels(){
   renderLook()
-  $('#stock').innerHTML='';for(const[k,s]of Object.entries(STOCK)){const b=document.createElement('button');b.className='card'+(S.model_id==='stock:'+k?' on':'');b.innerHTML=`<img alt="" src="${s.img}" onerror="this.outerHTML='<div class=ph></div>'"><b>${s.name}</b><br><small>${s.blurb}</small>`;b.onclick=()=>useModel('stock:'+k);$('#stock').append(b)}
+  $('#stock').innerHTML='';for(const[k,s]of Object.entries(STOCK)){const b=document.createElement('button');b.className='card'+(S.model_id==='stock:'+k?' on':'');b.innerHTML=`${s.img?`<img alt="" src="${s.img}" onerror="this.outerHTML='<div class=ph></div>'">`:'<div class=ph></div>'}<b>${s.name}</b><br><small>${s.blurb}</small>`;b.onclick=()=>useModel('stock:'+k);$('#stock').append(b)}
   const mine=await store.models.list(),l=$('#mine');l.innerHTML=mine.length?'':'<p class="hint">None yet.</p>';for(const m of mine){const d=document.createElement('div');d.className='item'+(S.model_id===m.id?' on':'');d.innerHTML=`<span></span><small>${(m.size/1048576).toFixed(1)} MB</small><button class="ghost" aria-label="Delete">Delete</button>`;d.querySelector('span').textContent=m.name;d.querySelector('span').onclick=()=>useModel(m.id);d.querySelector('button').onclick=async()=>{await store.models.del(m.id);S.model_id===m.id?useModel('stock:holo'):renderModels()};l.append(d)}
 }
 function renderBrain(){const P=PROVIDERS[S.provider]||PROVIDERS.offline,off=P.kind==='offline';$('#provider').value=S.provider;['#r-base','#r-model'].forEach(s=>$(s).hidden=off);$('#r-key').hidden=off||!P.key;$('#base').value=S.provider===S.lastProvider&&S.base||P.base||'';$('#base').placeholder=P.base||'https://…/v1';$('#model').value=S.provider===S.lastProvider&&S.model||P.model||'';$('#key').value=S.keys[S.provider]||'';$('#brainNote').textContent=off?'':S.provider==='ollama'?'Ollama must allow this site: start it with OLLAMA_ORIGINS set to this page\'s origin.':S.provider==='lmstudio'?'Turn on CORS in LM Studio\'s server settings.':S.provider==='xai'||S.provider==='openai'?'If the service blocks browser requests, use OpenRouter with the same model instead.':''}
@@ -130,6 +152,10 @@ function bindSettings(){
   $('#listen').value=S.listen;$('#listen').onchange=e=>{S.listen=e.target.value;listener?.stop();save()}
   $('#voiceNote').textContent=voice.canListen?'':'This browser has no speech recognition; you can still type.';$('#mic').hidden=!voice.canListen
   $('#wipe').onclick=async()=>{if(!confirm('Erase all models, settings, keys and conversation saved by Amni-Companion in this browser?'))return;await store.wipe();location.reload()}
+  const gf=$('#gnmFace');if(gf){gf.checked=S.gnmFace!==false;gf.onchange=()=>{S.gnmFace=gf.checked;if(!gf.checked)av?.setTrackedFace(null);save()}}
+  for(const k of['head','mapper','glr']){const el=$('#gnm-'+k);if(!el)continue;el.value=(S.gnmUrls&&S.gnmUrls[k])||SOURCES[k].url;el.onchange=()=>{S.gnmUrls={...S.gnmUrls,[k]:el.value.trim()};gnmPipe.urls[k]=S.gnmUrls[k]||SOURCES[k].url;save()}}
+  $('#gnmFile')&&($('#gnmFile').onchange=e=>{const f=e.target.files[0];e.target.value='';f&&f.arrayBuffer().then(b=>addGnmBytes(new Uint8Array(b),f.name))})
+  gnmStat();store.assets.get('gnm-mapper').then(b=>b&&gnmPipe.noteAsset('file',b)).then(gnmStat).catch(()=>{});store.assets.get('gnm-glr').then(b=>{if(b)gnmPipe.glr={stored:true,runnable:false,bytes:b.length};gnmStat()}).catch(()=>{})
   $('#ver').textContent=VERSION
 }
 function bindUI(){

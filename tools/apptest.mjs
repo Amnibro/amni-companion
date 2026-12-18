@@ -30,7 +30,7 @@ try{
   ok(feet[1]>60&&feet[0]<.02,'planted feet stay put on a walk',(feet[0]*1000).toFixed(1)+' mm over '+feet[1]+' planted frames');await p.waitForTimeout(1500)
   ok(await panel('models'),'Models panel opens')
   const cards=(await p.locator('#stock .card b').allTextContents()).join()
-  ok(cards==='Holo,Dex,Mannequin','stock models listed',cards)
+  ok(cards==='Holo,Dex,Mannequin,GNM','stock models listed',cards)
   ok(await p.isVisible('#look'),'Look panel shown');await p.click('#lk-apply');await p.waitForTimeout(4000);ok(await p.isHidden('#status'),'Apply look settles')
   ok(await pick('Dex'),'Dex loads');await close('models');await p.waitForTimeout(4000)
   await p.click('button[data-say="Tell me a joke"]');ok(await shown('#bubble'),'Joke chip gets a reply')

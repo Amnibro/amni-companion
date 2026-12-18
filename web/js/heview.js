@@ -9,8 +9,8 @@ export async function heView(canvas,glb,o={}){
 export async function heMirror(av,glb,hair,cloth,look){
   const cv=document.createElement('canvas');cv.id='hestage';cv.style.cssText='position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none';cv.dataset.alpha='premultiplied';const cm=document.getElementById('cam');cm?cm.after(cv):document.body.prepend(cv)
   const rr=await fetch(new URL('../heview/ring.png',import.meta.url)).catch(()=>null),LB='AnimationLibrary_Godot_Standard',lb=await Promise.all(['.gltf','.bin'].map(x=>fetch(new URL('../anim/'+LB+x,import.meta.url)).then(r=>r.ok?r.arrayBuffer():null).catch(()=>null))),v=await heView(cv,glb,{hair,cloth,look,ring:rr?.ok?new Uint8Array(await rr.arrayBuffer()):null,lib:lb[0]&&lb[1]?[new Uint8Array(lb[0]),new Uint8Array(lb[1]),LB+'.bin']:null}).catch(e=>{cv.remove();throw e})
-  av.attach(v);const mo=[...av.mw],nw=mo.reduce((s,[,f])=>s+Math.min(64,f.length),0),Wt=new Float32Array(3*nw)
-  return{v,cv,sync(cam,pad){if(nw){let i=0;for(const[k,f]of mo)for(let t=0;t<Math.min(64,f.length);t++)Wt.set([k,t,f[t]],3*i++);v.weights(Wt,nw)}v.place(av.g.scene.matrixWorld.elements)
+  av.attach(v);const mo=[...av.mw],nw=mo.reduce((s,[,f])=>s+Math.min(96,f.length),0),Wt=new Float32Array(3*nw)
+  return{v,cv,sync(cam,pad){if(nw){let i=0;for(const[k,f]of mo)for(let t=0;t<Math.min(96,f.length);t++)Wt.set([k,t,f[t]],3*i++);v.weights(Wt,nw)}v.place(av.g.scene.matrixWorld.elements)
     const m=cam.matrixWorld.elements,h=innerHeight,lift=cam.view?.enabled?cam.view.offsetY:0;cv.style.top=-2*lift+'px';cv.style.height=h+2*lift+'px'
     v.camera([m[12],m[13],m[14]],[m[12]-m[8],m[13]-m[9],m[14]-m[10]],2*Math.atan(Math.tan(cam.fov*Math.PI/360)*(h+2*lift)/h),pad?[pad.x,pad.y,pad.z]:[0,0,0],av.teethB??1,av.teethR??0)},
     dispose(){v.stop();cv.remove()}}

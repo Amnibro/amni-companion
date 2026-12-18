@@ -18,7 +18,8 @@ Load a GLB or VRM model and talk to it in your browser. Turn on the camera to se
 - **Bring your own brain.** Claude, OpenAI, Grok, Gemini, OpenRouter, Ollama, LM Studio or any OpenAI-compatible endpoint, called directly from your browser with your own key. A small offline brain works with no key and no network.
 - **It moves when it talks.** Replies can carry tags like `[[emote:wave]]`, `[[anim:dance]]`, `[[walk:user]]`, `[[look:left]]` and `[[face:smile]]`, so the companion waves, dances, walks over, looks around and changes expression.
 - **Feet that stay planted.** Every clip is baked with foot contacts and its own ground speed. A planted foot holds its spot in the room while the body walks, turns or leans (two-bone leg IK with a pelvis drop), turning in place takes small steps, and forearm twist joints keep the wrists from pinching when the hands turn over.
-- **Camera AR with body tracking.** The companion stands over your camera feed and can mirror your body like a reflection.
+- **Camera AR with body tracking.** The companion stands over your camera feed and can mirror your body like a reflection. With face mirroring on, the same camera drives the face through OpenXR blendshapes.
+- **GNM v4 head.** Google's Apache-2.0 OpenXR head can be downloaded into this browser (or dropped in as `gnm_openxr_head.npz`) and worn as a companion. The OpenXR expression mapper runs locally. GLR-Small's 729 landmarks and the optional GMR identity model are cached only when you add them, and none of it is used to identify a person. See [NOTICE.md](./NOTICE.md).
 - **It notices you.** On-device recognition of waves, claps, hands up, pointing, crossed arms, T-poses, approaching and backing away; hand signs (thumbs up and down, peace, love, fist, open palm, pointing up); smiles, surprise, frowns, winks, nods and head shakes; and everyday objects you hold up. It reacts out loud if you let it.
 - **Camera placement.** Version 1.4 places the character in the camera view. Room-scale WebXR floor placement requires a different renderer.
 - **Voice.** Speech recognition and synthesis through the browser, with on-device recognition where the browser supports it.
@@ -36,7 +37,7 @@ Camera and microphone need a secure context: `localhost` works, and other hosts 
 
 ## Bring your own model
 
-Your model needs a humanoid skeleton (hips, spine, neck, head, arms and legs). Bone names are matched by meaning, not by an exact list, so `mixamorig:LeftArm`, `J_Bip_L_UpperArm`, `DEF-upper_arm.L`, `upperarm_l` and `Left arm` all work. The Models panel shows how many of the 22 body parts it found. Blend shapes named like `mouthOpen`, `aa`, `blink`, `smile` or `surprised` (VRM and ARKit names included) drive talking, blinking and expressions.
+Your model needs a humanoid skeleton (hips, spine, neck, head, arms and legs). Bone names are matched by meaning, not by an exact list, so `mixamorig:LeftArm`, `J_Bip_L_UpperArm`, `DEF-upper_arm.L`, `upperarm_l` and `Left arm` all work. The Models panel shows how many of the 22 body parts it found. Blend shapes named like `mouthOpen`, `aa`, `blink`, `smile` or `surprised` (VRM, ARKit, and OpenXR `XR_ANDROID_face_tracking` names) drive talking, blinking and expressions. GNM's expression mapper leaves the eight eye-gaze shapes at zero; those are driven from the eyeball joints or from iris landmarks.
 
 ## AI brains
 
